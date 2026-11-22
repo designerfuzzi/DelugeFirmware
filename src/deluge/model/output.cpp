@@ -274,6 +274,10 @@ bool Output::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, 
 		}
 		writer.writeAttribute("isArmedForRecording", armedForRecording);
 		writer.writeAttribute("activeModFunction", modKnobMode);
+		// Only when set, so a song that doesn't use it saves exactly as before
+		if (usbBus_ != 0) {
+			writer.writeAttribute("usbBus", usbBus_);
+		}
 
 		if (linkClips) {
 			writer.writeAttribute("linkClips", 1);
@@ -352,6 +356,11 @@ bool Output::readTagFromFile(Deserializer& reader, char const* tagName) {
 
 	else if (!strcmp(tagName, "activeModFunction")) {
 		modKnobMode = reader.readTagOrAttributeValueInt();
+	}
+
+	else if (!strcmp(tagName, "usbBus")) {
+		int32_t bus = reader.readTagOrAttributeValueInt();
+		usbBus_ = (bus >= 0 && bus <= deluge::usb_audio::kNumTrackBuses) ? bus : 0;
 	}
 
 	else if (!strcmp(tagName, "linkClips")) {

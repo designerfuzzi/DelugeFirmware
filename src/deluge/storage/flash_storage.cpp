@@ -223,7 +223,8 @@ enum Entries {
 197: screensaver timeout minutes
 198: Bribes default kit instrument
 199: Bribes default synth instrument
-200: USB audio disabled - stored inverted, so a unit that has never saved it (all zeros) has USB audio on
+200: USB audio mode (usb_audio::Mode): 0 stereo, 1 off, 2 multitrack - so a unit that has never saved it (all zeros)
+     has stereo USB audio on. The community firmware keeps these three at 198-200; Bribes moved them up two
 201: USB input not mixed to outputs (usb_audio::directMonitoring) - stored inverted, so it defaults to on
 202: USB audio output source (usb_audio::OutputSource)
 */
@@ -297,7 +298,7 @@ Polarity defaultPatchCablePolarity = Polarity::BIPOLAR;
 
 bool defaultUseSharps = true;
 
-bool usbAudioEnabled = true;
+usb_audio::Mode usbAudioMode = usb_audio::Mode::STEREO;
 
 void resetSettings() {
 
@@ -409,7 +410,7 @@ void resetSettings() {
 
 	defaultUseSharps = true;
 
-	usbAudioEnabled = true;
+	usbAudioMode = usb_audio::Mode::STEREO;
 	usb_audio::directMonitoring = true;
 	usb_audio::outputSource = usb_audio::OutputSource::MAIN_MIX;
 }
@@ -894,7 +895,8 @@ void readSettings() {
 	defaultKitInstrument =
 	    (buffer[198] < util::to_underlying(deluge::dsp::drum_synth::PresetKit::NUM_KITS)) ? buffer[198] : 0;
 	defaultSynthInstrument = (buffer[199] <= deluge::synth_instruments::kNumDefaultSynthInstruments) ? buffer[199] : 0;
-	usbAudioEnabled = (buffer[200] != 1);
+	usbAudioMode =
+	    (buffer[200] < usb_audio::kNumModes) ? static_cast<usb_audio::Mode>(buffer[200]) : usb_audio::Mode::STEREO;
 	usb_audio::directMonitoring = (buffer[201] != 1);
 	usb_audio::outputSource = (buffer[202] < usb_audio::kNumOutputSources)
 	                              ? static_cast<usb_audio::OutputSource>(buffer[202])
@@ -1169,7 +1171,7 @@ void writeSettings() {
 
 	buffer[198] = defaultKitInstrument;
 	buffer[199] = defaultSynthInstrument;
-	buffer[200] = usbAudioEnabled ? 0 : 1;
+	buffer[200] = util::to_underlying(usbAudioMode);
 	buffer[201] = usb_audio::directMonitoring ? 0 : 1;
 	buffer[202] = util::to_underlying(usb_audio::outputSource);
 

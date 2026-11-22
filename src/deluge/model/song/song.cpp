@@ -17,6 +17,7 @@
 
 #include "model/song/song.h"
 #include "definitions_cxx.hpp"
+#include "drivers/usb/usb_audio.h"
 #include "dsp/reverb/reverb.hpp"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/browser/browser.h"
@@ -2652,25 +2653,35 @@ void Song::renderAudio(std::span<StereoSample> outputBuffer, int32_t* reverbBuff
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
 
 	AudioEngine::logAction("Start output render");
-	for (Output* output = firstOutput; output; output = output->next) {
+	for (Output *output = firstOutput, *next; output; output = next) {
+		// Read alongside inValidState (same cache line): rendering this Output often evicts it
+		next = output->next;
 		if (!output->inValidState) {
 			continue;
 		}
 
 		bool isClipActiveNow =
 		    (output->getActiveClip() && isClipActive(output->getActiveClip()->getClipBeingRecordedFrom()));
-		ENTER_CRITICAL_SECTION();
+		// A track routed to a multitrack USB bus renders into that instead of the main mix. Never while multitrack's
+		// off
+		std::span<StereoSample> destination = outputBuffer;
+		if (deluge::usb_audio::routingToTrackBuses) [[unlikely]] {
+			if (uint8_t bus = output->getUSBBus()) {
+				destination = deluge::usb_audio::trackBus(bus, outputBuffer.size());
+			}
+		}
 		if (output->shouldRenderInSong()) {
+			// Holds off every interrupt except USB audio's, which can't wait for a render
+			InterruptMaskGuard guard{RENDER_INTERRUPT_MASK};
 			namespace cpu = deluge::cpu_meter;
 			const auto section = output->type == OutputType::SYNTH   ? cpu::kSecTrackSynth
 			                     : output->type == OutputType::KIT   ? cpu::kSecTrackKit
 			                     : output->type == OutputType::AUDIO ? cpu::kSecTrackAudio
 			                                                         : cpu::kSecTrackOther;
 			cpu::Scope t(cpu::sections[section], outputBuffer.size());
-			output->renderOutput(modelStack, outputBuffer, reverbBuffer, volumePostFX >> 1, sideChainHitPending,
+			output->renderOutput(modelStack, destination, reverbBuffer, volumePostFX >> 1, sideChainHitPending,
 			                     !isClipActiveNow, isClipActiveNow);
 		}
-		EXIT_CRITICAL_SECTION();
 #if DO_AUDIO_LOG
 		char buf[64];
 		snprintf(buf, sizeof(buf), "complete: %s", output->name.get());
@@ -3698,6 +3709,9 @@ traverseClips:
 
 	newOutput->armedForRecording = oldOutput->armedForRecording;
 	oldOutput->armedForRecording = false;
+
+	newOutput->setUSBBus(oldOutput->getUSBBus());
+	oldOutput->setUSBBus(0);
 
 	retargetRecordingFromReferences(oldOutput, newOutput);
 
@@ -5516,6 +5530,9 @@ void Song::replaceOutputLowLevel(Output* newOutput, Output* oldOutput) {
 
 	newOutput->armedForRecording = oldOutput->armedForRecording;
 	oldOutput->armedForRecording = false;
+
+	newOutput->setUSBBus(oldOutput->getUSBBus());
+	oldOutput->setUSBBus(0);
 
 	retargetRecordingFromReferences(oldOutput, newOutput);
 
