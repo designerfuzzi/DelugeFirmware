@@ -1816,7 +1816,7 @@ void notePanelKind(uint8_t kind) {
 }
 constexpr int32_t kNumBrophetPanel = 43;
 
-/// PANEL body: version, which panel (0 none, 1 BRUNO106, 2 BROPHET, 3 WAVE, 4 to 17 the table built ones), count, then
+/// PANEL body: version, which panel (0 none, 1 BRUNO106, 2 BROPHET, 3 WAVE, 4 to 18 the table built ones), count, then
 /// each control's position (2 bytes). The drum panels then add the voice (see putDrumPanelExtras) and the kit's rows of
 /// that engine family.
 int32_t buildPanel(uint8_t* out) {
@@ -2457,6 +2457,9 @@ constexpr int32_t kNumBroogPanel = 40;
 constexpr int32_t kNumBribersawPanel = 39;
 constexpr int32_t kNumChipPanel = 39;
 constexpr int32_t kMaxDrumPanel = 40;
+/// The last table built panel kind (CHIP). Glass moves and touches for kinds past it are dropped: raise it with
+/// every new panel kind
+constexpr uint8_t kLastTablePanel = 18;
 constexpr int32_t kDrumTranspose = 48;
 using PC = DrumPanelControl;
 // The row's own settings, at the end of most drum panels
@@ -2972,7 +2975,7 @@ uint8_t drumPanelKind(Sound* sound) {
 	return mode == SynthMode::RINGMOD ? 15 : 13;
 }
 
-int32_t drumPanelCount(uint8_t kind) {
+constexpr int32_t drumPanelCount(uint8_t kind) {
 	switch (kind) {
 	case 4:
 		return kNumTribePanel;
@@ -3008,6 +3011,9 @@ int32_t drumPanelCount(uint8_t kind) {
 		return 0;
 	}
 }
+
+// Every table built panel kind is accepted from Glass, and none past the last
+static_assert(drumPanelCount(kLastTablePanel) > 0 && drumPanelCount(kLastTablePanel + 1) == 0);
 
 /// A panel's control, as the sound's engine has it
 DrumPanelControl drumPanelControl(Sound* sound, uint8_t kind, int32_t id) {
@@ -6031,9 +6037,9 @@ void HIDSysex::requestState(MIDICable& cable, uint8_t* data, int32_t len) {
 		return;
 	}
 	if (data[2] == 20) {
-		// 20 <panel> <control> <hi> <lo> = move a table built panel's control there (panels 4 to 17). Moves for
-		// another panel than the waiting ones replace them.
-		if (len >= 7 && data[3] >= 4 && data[3] <= 17 && data[4] < kMaxDrumPanel) {
+		// 20 <panel> <control> <hi> <lo> = move a table built panel's control there (panels 4 to kLastTablePanel).
+		// Moves for another panel than the waiting ones replace them.
+		if (len >= 7 && data[3] >= 4 && data[3] <= kLastTablePanel && data[4] < kMaxDrumPanel) {
 			if (data[3] != pendingDrumKind) {
 				pendingDrumMask = 0;
 				pendingDrumKind = data[3];
@@ -6063,7 +6069,7 @@ void HIDSysex::requestState(MIDICable& cable, uint8_t* data, int32_t len) {
 	if (data[2] == 23 || data[2] == 24) {
 		// 23 <panel> <control> = a panel control was touched: light the mod button whose gold knobs turn it.
 		// 24 <panel> <control> = the same, and open its setting (SHIFT + its shortcut pad).
-		if (len >= 5 && data[3] >= 1 && data[3] <= 17) {
+		if (len >= 5 && data[3] >= 1 && data[3] <= kLastTablePanel) {
 			pendingTouchKind = data[3];
 			pendingTouchId = data[4];
 			pendingTouchShortcut = data[2] == 24;
