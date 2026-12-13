@@ -1124,6 +1124,8 @@ PLACE_SDRAM_DATA Language english{
         {STRING_FOR_TB303_ENV_MOD, "Env mod"},
         {STRING_FOR_TB303_DECAY, "Decay"},
         {STRING_FOR_TB303_ACCENT, "Accent"},
+        {STRING_FOR_MONO_ACCENT_ON, "Accent on"},
+        {STRING_FOR_MONO_ACCENT_OFF, "Accent off"},
         {STRING_FOR_TB303_WAVEFORM, "Saw-square"},
         {STRING_FOR_TB303_SLIDE, "Slide time"},
         {STRING_FOR_TB303_FILTER, "Filter"},

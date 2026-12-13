@@ -827,8 +827,19 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 
 		// Otherwise...
 		else {
+			// Mono: a click without a turn toggles accent, as the vertical one does slide. A turn while pressed is
+			// still nudge. Released here rather than passed on, so the parent's release doesn't cancel the popup.
+			if (!on && monoAccentClickPending) {
+				monoAccentClickPending = false;
+				exitUIMode(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON);
+				if (isUIModeActive(UI_MODE_NOTES_PRESSED)) {
+					toggleMonoAccent();
+				}
+				return ActionResult::DEALT_WITH;
+			}
 			if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
 				if (on) {
+					monoAccentClickPending = getCurrentInstrumentClip()->isMono() && !Buttons::isShiftButtonPressed();
 					nudgeNotes(0);
 				}
 				else {
@@ -7540,6 +7551,7 @@ ActionResult InstrumentClipView::horizontalEncoderAction(int32_t offset) {
 
 	// If holding down notes
 	if (isUIModeActive(UI_MODE_NOTES_PRESSED)) {
+		monoAccentClickPending = false; // Turned, so not a click
 
 		if (!Buttons::isShiftButtonPressed()) {
 
@@ -9368,6 +9380,66 @@ void InstrumentClipView::toggleMonoSlide() {
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }
 
+void InstrumentClipView::toggleMonoAccent() {
+	auto edit_targets = get_note_edit_targets();
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
+
+	// Accent on for all the held notes, unless they all accent already
+	bool anyNotes = false;
+	bool accent = false;
+	for (int32_t i = 0; i < edit_targets.size() && !accent; i++) {
+		if (!edit_targets[i].isActive) {
+			continue;
+		}
+		NoteRow* noteRow = get_note_edit_row(modelStack, edit_targets[i])->getNoteRow();
+		int32_t noteI = noteRow->notes.search(edit_targets[i].intendedPos, GREATER_OR_EQUAL);
+		Note* note = noteRow->notes.getElement(noteI);
+		while (note && note->pos - edit_targets[i].intendedPos < edit_targets[i].intendedLength) {
+			anyNotes = true;
+			if (note->getVelocity() < InstrumentClip::kMonoAccentVelocity) {
+				accent = true;
+				break;
+			}
+			note = noteRow->notes.getElement(++noteI);
+		}
+	}
+	if (!anyNotes) {
+		return;
+	}
+
+	// Off goes back to the default velocity, but never one that would still accent
+	const int32_t velocity =
+	    accent ? InstrumentClip::kMonoAccentOnVelocity
+	           : std::min<int32_t>(getCurrentInstrument()->defaultVelocity, InstrumentClip::kMonoAccentVelocity - 1);
+
+	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	if (!action) {
+		return;
+	}
+	for (int32_t i = 0; i < edit_targets.size(); i++) {
+		if (!edit_targets[i].isActive) {
+			continue;
+		}
+		edit_targets[i].deleteOnDepress = false;
+		ModelStackWithNoteRow* modelStackWithNoteRow = get_note_edit_row(modelStack, edit_targets[i]);
+		NoteRow* noteRow = modelStackWithNoteRow->getNoteRow();
+
+		// Every note in the square, so ratchets accent together
+		int32_t noteI = noteRow->notes.search(edit_targets[i].intendedPos, GREATER_OR_EQUAL);
+		Note* note = noteRow->notes.getElement(noteI);
+		while (note && note->pos - edit_targets[i].intendedPos < edit_targets[i].intendedLength) {
+			noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
+			                                     CORRESPONDING_NOTES_SET_VELOCITY, velocity);
+			note = noteRow->notes.getElement(++noteI);
+		}
+	}
+
+	display->displayPopup(deluge::l10n::get(accent ? deluge::l10n::String::STRING_FOR_MONO_ACCENT_ON
+	                                               : deluge::l10n::String::STRING_FOR_MONO_ACCENT_OFF));
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+}
+
 int32_t InstrumentClipView::getHeldMonoOctave(uint8_t yDisplay) {
 	InstrumentClip* clip = getCurrentInstrumentClip();
 	for (int32_t i = 0; i < kEditPadPressBufferSize; i++) {
@@ -9439,6 +9511,7 @@ void InstrumentClipView::renderMonoRow(NoteRow* noteRow, int32_t loopLength, RGB
 	    {110, 140, 255}, {60, 90, 255}, {20, 40, 230}, {0, 0, 170}};
 	static constexpr RGB kOrange{255, 120, 0};
 	static constexpr RGB kSlideGreen{0, 230, 90};
+	static constexpr RGB kAccentYellow{255, 200, 0};
 	if (loopLength <= 0) {
 		return;
 	}
@@ -9486,6 +9559,12 @@ void InstrumentClipView::renderMonoRow(NoteRow* noteRow, int32_t loopLength, RGB
 			colour = RGB{(uint8_t)((colour.r * 2 + kSlideGreen.r * 3) / 5),
 			             (uint8_t)((colour.g * 2 + kSlideGreen.g * 3) / 5),
 			             (uint8_t)((colour.b * 2 + kSlideGreen.b * 3) / 5)};
+		}
+		// Accented notes lean yellow, tails and all
+		if (first->getVelocity() >= InstrumentClip::kMonoAccentVelocity) {
+			colour = RGB{(uint8_t)((colour.r * 2 + kAccentYellow.r * 3) / 5),
+			             (uint8_t)((colour.g * 2 + kAccentYellow.g * 3) / 5),
+			             (uint8_t)((colour.b * 2 + kAccentYellow.b * 3) / 5)};
 		}
 		if (!head) {
 			colour = RGB{(uint8_t)(colour.r / 4), (uint8_t)(colour.g / 4), (uint8_t)(colour.b / 4)};

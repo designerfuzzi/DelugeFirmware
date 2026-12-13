@@ -159,6 +159,10 @@ public:
 		return kDefaultLiftValue + octave + (slide ? kMonoSlideLift : 0);
 	}
 	static constexpr int32_t kMonoSlideLift = 32;
+	/// A mono note at this velocity or more is accented: the 303 accents it (Open303::noteOn), the pads show it
+	static constexpr int32_t kMonoAccentVelocity = 100;
+	/// The velocity the accent toggle gives a note
+	static constexpr int32_t kMonoAccentOnVelocity = 127;
 	/// How long a note sounds, after the mono gate %. A slide note sounds for all of its length.
 	int32_t getGateLength(Note* note) const;
 

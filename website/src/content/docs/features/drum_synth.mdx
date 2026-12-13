@@ -272,6 +272,8 @@ The Cymbal / hat, DXIA and DIIA have no pitch envelope, so their mod rate / dept
 
 **Drive (changed in v1.22.1)** is an overdrive after the filter, on all three filters, like a pedal after a 303. It runs oversampled so it doesn't alias. The lows are cut going into the clipper and put back after it, so the bass stays full without turning to mush. The clip is soft and a little lopsided, accents bite first, and a tone lowpass closes from 12 kHz to 4 kHz as it goes up to keep the fizz down. Up to 30 dB goes in, and the level comes out about 3 dB louder at the top, with the resonance's squelch kept. 0 is clean. In v1.22 Drive pushed DIRT's own clipper, which squashed the resonance and got much louder; DIRT's grit now stays at its drive-0 amount.
 
+**Accent steps (v1.68).** The 303 accents any note with velocity 100 or more. In the mono sequencer, hold a step and click the left/right knob (press and let go without turning) to accent it: its notes go to velocity 127 and the pad leans yellow. Click again to put them back to the default velocity (99 at most, so they always go plain). The display shows **ACC** or **OFF**. Holding several steps sets them all, a ratchet's notes change together, and press and turn still nudges. On other synths an accent plays louder; over MIDI it sends 127.
+
 **Shikaka Piranha (new in v1.51).** Nine more controls for the 303, after the classic TB-303 mods, in **303 SETTINGS > SHIKAKA PIRANHA** (7SEG **SHIK**), on the OSC2 column's pads and on the Companion's 303 panel. Every one starts at the stock 303, so songs saved before v1.51 sound the same.
 
 - **Acc decay** (OSC2 WAVE INDEX pad): the filter envelope's decay on accented notes. The centre is the 303's (half of Decay); it goes from an eighth of that to 8 times it.
