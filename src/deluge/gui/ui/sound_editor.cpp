@@ -1536,6 +1536,12 @@ void SoundEditor::markInstrumentAsEdited() {
 	}
 }
 
+/// CHOP audio clips: PITCH/SPEED pressed twice opens Chop length
+static bool audioClipIsChop() {
+	AudioClip* clip = getCurrentAudioClip();
+	return clip != nullptr && clip->sampleControls.chopStretch && clip->sampleControls.pitchAndSpeedAreIndependent;
+}
+
 std::tuple<MenuItem*, bool> SoundEditor::get_basic_shortcut_action(int32_t x, int32_t y, bool doKitAffectEntire) {
 	MenuItem* item = nullptr;
 	bool do_sound_checks = false;
@@ -1592,6 +1598,7 @@ std::tuple<MenuItem*, bool> SoundEditor::get_basic_shortcut_action(int32_t x, in
 		item = soundEditor.soundShortcut(x, y);
 		do_sound_checks = true;
 	}
+
 	return {item, do_sound_checks};
 }
 
@@ -1868,7 +1875,9 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 
 				if (secondLayerShortcutsToggled && !isDrumLayoutPad(shortcutSound(), x, y)) {
 					if (const auto secondLayerItem = paramShortcutsForSoundsSecondLayer[x][y];
-					    secondLayerItem != nullptr) {
+					    secondLayerItem != nullptr
+					    && (secondLayerItem != chopLengthMenu
+					        || (shortcutSound() != nullptr && shortcutSound()->isChopSelected()))) {
 						item = secondLayerItem;
 					}
 				}
@@ -1884,6 +1893,9 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 			if (secondLayerShortcutsToggled) {
 				if (MenuItem* secondLayerItem = globalDelaySecondLayer(item)) {
 					item = secondLayerItem;
+				}
+				else if (isPitchSpeedMenu(item) && getCurrentClip()->type == ClipType::AUDIO && audioClipIsChop()) {
+					item = chopLengthMenu;
 				}
 			}
 		}

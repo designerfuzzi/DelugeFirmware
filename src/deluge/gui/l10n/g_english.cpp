@@ -875,6 +875,8 @@ PLACE_SDRAM_DATA Language english{
         {STRING_FOR_REVERB_WIDTH, "Reverb width"},
         {STRING_FOR_REVERB_PAN, "Reverb pan"},
         {STRING_FOR_SATURATION, "Saturation"},
+        {STRING_FOR_CHOP, "Chop"},
+        {STRING_FOR_CHOP_LENGTH, "Chop length"},
         {STRING_FOR_SAT_TYPE, "Sat type"},
         {STRING_FOR_SAT_CLASSIC, "Classic"},
         {STRING_FOR_SAT_TAPE, "Tape"},

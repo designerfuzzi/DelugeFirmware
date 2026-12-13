@@ -21,6 +21,7 @@
 #include "deluge/dsp/granular/GranularProcessor.h"
 #include "deluge/model/settings/runtime_feature_settings.h"
 #include "dsp/stereo_sample.h"
+#include "dsp/timestretch/chop_stretch.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/ui.h"
 #include "gui/views/automation_view.h"
@@ -145,6 +146,8 @@ void ModControllableAudio::initParams(ParamManager* paramManager) {
 	unpatchedParams->params[params::UNPATCHED_DELAY_FEEDBACK].setCurrentValueBasicForSetup(-1073741824);
 	unpatchedParams->params[params::UNPATCHED_DELAY_TONE].setCurrentValueBasicForSetup(0);           // Flat
 	unpatchedParams->params[params::UNPATCHED_SATURATION].setCurrentValueBasicForSetup(-2147483648); // Off
+	unpatchedParams->params[params::UNPATCHED_CHOP_LENGTH].setCurrentValueBasicForSetup(
+	    deluge::dsp::timestretch::chop::defaultGrainParamValue());
 }
 
 void ModControllableAudio::setSaturationDriveFromParams(ParamManager* paramManager) {
@@ -619,6 +622,13 @@ void ModControllableAudio::writeParamAttributesToFile(Serializer& writer, ParamM
 	                                       writeAutomation, false, valuesForOverride);
 	unpatchedParams->writeParamAsAttribute(writer, "saturation", params::UNPATCHED_SATURATION, writeAutomation, false,
 	                                       valuesForOverride);
+	// CHOP length only when moved or automated, so files stay as they were for everyone not using CHOP
+	if (AutoParam& chopLength = unpatchedParams->params[params::UNPATCHED_CHOP_LENGTH];
+	    chopLength.isAutomated()
+	    || chopLength.getCurrentValue() != deluge::dsp::timestretch::chop::defaultGrainParamValue()) {
+		unpatchedParams->writeParamAsAttribute(writer, "chopLength", params::UNPATCHED_CHOP_LENGTH, writeAutomation,
+		                                       false, valuesForOverride);
+	}
 
 	unpatchedParams->writeParamAsAttribute(writer, "arpeggiatorGate", params::UNPATCHED_ARP_GATE, writeAutomation);
 	unpatchedParams->writeParamAsAttribute(writer, "noteProbability", params::UNPATCHED_NOTE_PROBABILITY,
@@ -734,6 +744,11 @@ bool ModControllableAudio::readParamTagFromFile(Deserializer& reader, char const
 	else if (!strcmp(tagName, "saturation")) {
 		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_SATURATION, readAutomationUpToPos);
 		reader.exitTag("saturation");
+	}
+	else if (!strcmp(tagName, "chopLength")) {
+		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_CHOP_LENGTH,
+		                           readAutomationUpToPos);
+		reader.exitTag("chopLength");
 	}
 
 	// Arpeggiator stuff

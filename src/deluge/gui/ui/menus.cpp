@@ -1,4 +1,5 @@
 #include "../menu_item/randomizer/midi_cv/note_probability.h"
+#include "dsp/timestretch/chop_stretch.h"
 #include "gui/l10n/strings.h"
 #include "gui/menu_item/active_scales.h"
 #include "gui/menu_item/arpeggiator/arp_unpatched_param.h"
@@ -694,6 +695,21 @@ PLACE_SDRAM_BSS fx::SaturationType saturationTypeMenu{STRING_FOR_TYPE, STRING_FO
 PLACE_SDRAM_BSS UnpatchedParam srrMenu{STRING_FOR_DECIMATION, params::UNPATCHED_SAMPLE_RATE_REDUCTION,
                                        RenderingStyle::BAR};
 PLACE_SDRAM_BSS UnpatchedParam bitcrushMenu{STRING_FOR_BITCRUSH, params::UNPATCHED_BITCRUSHING, RenderingStyle::BAR};
+
+namespace {
+/// CHOP length, shown in ms (8-50) on the 0-50 param scale
+class ChopLengthParam final : public UnpatchedParam {
+public:
+	using UnpatchedParam::UnpatchedParam;
+
+protected:
+	int32_t getDisplayValue() override { return dsp::timestretch::chop::menuToWindowTimes100(getValue()) / 100; }
+	char const* getUnit() override { return "ms"; }
+};
+PLACE_SDRAM_BSS ChopLengthParam chopLengthMenuObject{STRING_FOR_CHOP_LENGTH, params::UNPATCHED_CHOP_LENGTH,
+                                                     RenderingStyle::BAR};
+} // namespace
+MenuItem* chopLengthMenu = &chopLengthMenuObject;
 PLACE_SDRAM_BSS fx::CrushType crushTypeMenu{STRING_FOR_CRUSH_TYPE, STRING_FOR_CRUSH_TYPE};
 PLACE_SDRAM_BSS patched_param::Integer foldMenu{STRING_FOR_WAVEFOLD, STRING_FOR_WAVEFOLD, params::LOCAL_FOLD,
                                                 RenderingStyle::BAR};
@@ -3244,8 +3260,8 @@ PLACE_SDRAM_DATA MenuItem* paramShortcutsForSounds[][kDisplayHeight] = {
 };
 
 PLACE_SDRAM_DATA MenuItem* paramShortcutsForSoundsSecondLayer[][kDisplayHeight] = {
-    {nullptr,	        nullptr,	            nullptr,	        nullptr,	        nullptr,	                nullptr,	nullptr,	nullptr              },
-    {nullptr,	        nullptr,	            nullptr,	        nullptr,	        nullptr,	                nullptr,	nullptr,	nullptr              },
+    {nullptr,	        nullptr,	            nullptr,	        &chopLengthMenuObject,	nullptr,	                nullptr,	nullptr,	nullptr              },
+    {nullptr,	        nullptr,	            nullptr,	        &chopLengthMenuObject,	nullptr,	                nullptr,	nullptr,	nullptr              },
     {nullptr,	        nullptr,	            nullptr,	        nullptr,	        nullptr,	                nullptr,	nullptr,	nullptr              },
     {nullptr,	        nullptr,	            nullptr,	        nullptr,	        nullptr,	                nullptr,	nullptr,	nullptr              },
     {nullptr,	        nullptr,	            nullptr,	        nullptr,	        nullptr,	                nullptr,	nullptr,	nullptr              },
@@ -3274,7 +3290,14 @@ MenuItem* globalDelaySecondLayer(MenuItem const* item) {
 	return nullptr;
 }
 
+bool isPitchSpeedMenu(MenuItem const* item) {
+	return item == &sample0PitchSpeedMenu || item == &sample1PitchSpeedMenu;
+}
+
 MenuItem* globalDelayFirstLayer(MenuItem const* item) {
+	if (item == chopLengthMenu) {
+		return &sample0PitchSpeedMenu; // audio clips: PITCH/SPEED pressed twice
+	}
 	if (item == &delayRegenMenu) {
 		return &globalDelayFeedbackMenu;
 	}

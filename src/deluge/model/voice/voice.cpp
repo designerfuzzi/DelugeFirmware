@@ -2705,10 +2705,11 @@ dontUseCache: {}
 			// increments for the hop crossfades with the overall voice ones, and having multiple crossfading hops write
 			// directly to the osc buffer).
 
-			bool stillActive = voiceSample->render(
-			    &guides[s], renderBuffer, numSamples, sample, numChannels, loopingType, phaseIncrement,
-			    timeStretchRatio, sourceAmplitude, amplitudeIncrement, interpolationBufferSize,
-			    sound.sources[s].sampleControls.interpolationMode, getPriorityRating());
+			bool stillActive =
+			    voiceSample->render(&guides[s], renderBuffer, numSamples, sample, numChannels, loopingType,
+			                        phaseIncrement, timeStretchRatio, sourceAmplitude, amplitudeIncrement,
+			                        interpolationBufferSize, sound.sources[s].sampleControls.interpolationMode,
+			                        getPriorityRating(), sound.sources[s].isChopStretch());
 
 			if (stereoUnison) {
 				if (numChannels == 2) {

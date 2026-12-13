@@ -72,6 +72,12 @@ public:
 	deluge::memory::LazyBlock<deluge::dsp::drum_synth::Patch> drumPatch_;
 	SampleRepeatMode repeatMode;
 
+	/// True when this source's sample stretches with the CHOP cycle stretcher (see SampleControls::chopStretch)
+	[[nodiscard]] bool isChopStretch() const {
+		return oscType == OscType::SAMPLE && sampleControls.chopStretch
+		       && (sampleControls.pitchAndSpeedAreIndependent || repeatMode == SampleRepeatMode::STRETCH);
+	}
+
 	int8_t timeStretchAmount;
 	bool offsetWraps{true}; // When true, start offset wraps the playhead around the sample; when false, it clamps
 

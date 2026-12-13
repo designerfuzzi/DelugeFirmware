@@ -19,6 +19,7 @@
 #include "definitions_cxx.hpp"
 #include "dsp/dx/engine.h"
 #include "dsp/oscillators/chip.h"
+#include "dsp/timestretch/chop_stretch.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/sound_editor.h"
@@ -3015,6 +3016,12 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	// The voices and the 303 read it from here
 	setSaturationDriveFromParams(paramManager);
 
+	// CHOP samples: their time stretchers read the cycle length from here when they hop
+	if (sources[0].sampleControls.chopStretch || sources[1].sampleControls.chopStretch) {
+		AudioEngine::chopLengthTimes100 = deluge::dsp::timestretch::chop::paramToWindowTimes100(
+		    paramManager->getUnpatchedParamSet()->getValue(params::UNPATCHED_CHOP_LENGTH));
+	}
+
 	// Do global LFO
 	if (paramManager->getPatchCableSet()->isSourcePatchedToSomething(PatchSource::LFO_GLOBAL_1)) {
 		const auto patchSourceLFOGlobalUnderlying = util::to_underlying(PatchSource::LFO_GLOBAL_1);
@@ -4387,6 +4394,10 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 			source->timeStretchAmount = reader.readTagOrAttributeValueInt();
 			reader.exitTag("timeStretchAmount");
 		}
+		else if (!strcmp(tagName, "chopStretch")) {
+			source->sampleControls.chopStretch = reader.readTagOrAttributeValueInt();
+			reader.exitTag("chopStretch");
+		}
 		else if (!strcmp(tagName, "offsetWraps")) {
 			source->offsetWraps = reader.readTagOrAttributeValueInt();
 			reader.exitTag("offsetWraps");
@@ -4665,6 +4676,9 @@ void Sound::writeSourceToFile(Serializer& writer, int32_t s, char const* tagName
 		writer.writeAttribute("timeStretchAmount", source->timeStretchAmount);
 		if (!source->offsetWraps) {
 			writer.writeAttribute("offsetWraps", (int32_t)0);
+		}
+		if (source->sampleControls.chopStretch) {
+			writer.writeAttribute("chopStretch", 1);
 		}
 		if (source->sampleControls.interpolationMode == InterpolationMode::LINEAR) {
 			writer.writeAttribute("linearInterpolation", 1);
@@ -5575,6 +5589,10 @@ ModelStackWithAutoParam* Sound::getParamFromModEncoderDeeper(int32_t whichModEnc
 	ModelStackWithParamId* newModelStack1 =
 	    modelStack->addParamCollectionAndId(summary->paramCollection, summary, paramId);
 	return newModelStack1->paramCollection->getAutoParamFromId(newModelStack1, allowCreation);
+}
+
+bool Sound::isChopSelected() const {
+	return sources[0].isChopStretch() || sources[1].isChopStretch();
 }
 
 bool Sound::modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackWithThreeMainThings* modelStack) {

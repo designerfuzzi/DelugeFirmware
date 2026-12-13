@@ -18,6 +18,7 @@
 #include "dsp/timestretch/time_stretcher.h"
 #include "definitions_cxx.hpp"
 #include "deluge/model/sample/sample_low_level_reader.h"
+#include "dsp/timestretch/chop_stretch.h"
 #include "io/debug/log.h"
 #include "memory/memory_allocator_interface.h"
 #include "model/sample/sample.h"
@@ -36,11 +37,65 @@
 
 #define MEASURE_HOP_END_PERFORMANCE 0
 
+namespace {
+
+constexpr int64_t kMaxChopCycleLength = 1 << 20; // Keep the countdown comfortably inside int32_t
+
+struct ChopCycleTiming {
+	int64_t cycleLength;
+	int32_t crossfadeLength;
+};
+
+// Shared by init() and hopEnd() so the very first hop uses the same grain-derived timing as every later hop. Without
+// this, short Kit slices can finish before the stock fixed 200-sample first hop and the grain knob appears to do
+// nothing.
+ChopCycleTiming getChopCycleTiming(int32_t grainSamples, int32_t timeStretchRatio) {
+	int64_t const stretchDelta = static_cast<int64_t>(kMaxSampleValue) - static_cast<int64_t>(timeStretchRatio);
+	int64_t const absStretchDelta = stretchDelta < 0 ? -stretchDelta : stretchDelta;
+
+	int64_t cycleLength;
+	if (absStretchDelta == 0) {
+		cycleLength = kMaxChopCycleLength;
+	}
+	else {
+		// s = 1 / timeStretchRatio, so the sampler's insertion interval D = L*s/(s-1) becomes L / |1 -
+		// timeStretchRatio|.
+		cycleLength = (static_cast<int64_t>(grainSamples) << 24) / absStretchDelta;
+	}
+	if (cycleLength < 64) {
+		cycleLength = 64;
+	}
+	else if (cycleLength > kMaxChopCycleLength) {
+		cycleLength = kMaxChopCycleLength;
+	}
+
+	// Up to one whole grain, like an old sampler's cyclic crossfade, but never more than half the insertion interval
+	// because this TimeStretcher only tracks two play-heads at once.
+	int32_t crossfadeLength = static_cast<int32_t>(std::min<int64_t>(cycleLength / 2, grainSamples));
+	if (crossfadeLength < 16) {
+		crossfadeLength = std::min<int32_t>(16, static_cast<int32_t>(cycleLength) - 1);
+	}
+	if (crossfadeLength < 1) {
+		crossfadeLength = 1;
+	}
+
+	return {cycleLength, crossfadeLength};
+}
+
+} // namespace
+
 bool TimeStretcher::init(Sample* sample, VoiceSample* voiceSample, SamplePlaybackGuide* guide, int64_t newSamplePosBig,
                          int32_t numChannels, int32_t phaseIncrement, int32_t timeStretchRatio, int32_t playDirection,
-                         int32_t priorityRating, int32_t fudgingNumSamplesTilLoop, LoopType loopingType) {
+                         int32_t priorityRating, int32_t fudgingNumSamplesTilLoop, LoopType loopingType,
+                         bool chopMode) {
 
 	AudioEngine::logAction("TimeStretcher::init");
+
+	chopAllowed = (fudgingNumSamplesTilLoop == 0);
+	this->chopMode = chopMode && chopAllowed;
+	chopSamples = this->chopMode ? deluge::dsp::timestretch::chop::windowSamples(AudioEngine::chopLengthTimes100,
+	                                                                             sample->sampleRate)
+	                             : 0;
 
 	// D_PRINTLN("TimeStretcher::init");
 
@@ -136,6 +191,10 @@ bool TimeStretcher::init(Sample* sample, VoiceSample* voiceSample, SamplePlaybac
 		// time-stretching at the same time, they won't all hit the CPU with their first hop at the exact same time,
 		// which would cause a spike
 		samplesTilHopEnd = TimeStretch::kDefaultFirstHopLength + ((int8_t)getRandom255() >> 2);
+		if (this->chopMode) {
+			ChopCycleTiming const timing = getChopCycleTiming(chopSamples, timeStretchRatio);
+			samplesTilHopEnd = static_cast<int32_t>(timing.cycleLength - timing.crossfadeLength);
+		}
 
 		crossfadeProgress = kMaxSampleValue;
 		crossfadeIncrement = 0;
@@ -535,6 +594,20 @@ bool TimeStretcher::hopEnd(SamplePlaybackGuide* guide, VoiceSample* voiceSample,
 	auto [minBeamWidth, maxBeamWidth, crossfadeProportional, crossfadeAbsolute, randomElement] =
 	    getHopParams(timeStretchRatio);
 
+	// Looping clips (including AudioClips) keep Deluge's stock pre-margin handling, so the dedicated CHOP hop below
+	// is skipped for them. Override the WSOLA hop parameters with the grain-controlled values here instead. This runs
+	// on every hop, so changing the grain-window knob immediately changes the next cycle and crossfade length.
+	if (chopMode && loopingType == LoopType::TIMESTRETCHER_LEVEL_IF_ACTIVE) {
+		chopSamples =
+		    deluge::dsp::timestretch::chop::windowSamples(AudioEngine::chopLengthTimes100, sample->sampleRate);
+		int32_t grainSamples = chopSamples;
+		minBeamWidth = grainSamples;
+		maxBeamWidth = grainSamples;
+		crossfadeProportional = 0;
+		crossfadeAbsolute = grainSamples / 8; // Multiplied by 4 below, giving a half-grain crossfade
+		randomElement = 0;
+	}
+
 	//	D_PRINTLN("maxBeamWidth:  %d", maxBeamWidth);
 
 	/*
@@ -566,6 +639,74 @@ bool TimeStretcher::hopEnd(SamplePlaybackGuide* guide, VoiceSample* voiceSample,
 			}
 		}
 	};
+
+	// CHOP cyclic playback. Unlike WSOLA, this deliberately does not search for a phase-matched cycle: a fixed
+	// cycle length gives the old-sampler character, from tight chatter to a wide smear. The CRUSH knob (remapped to
+	// UNPATCHED_CHOP_LENGTH) sets the cycle length in real time. Loop-boundary hops keep Deluge's stock pre-margin
+	// handling, which is why this branch is restricted to non-looping TimeStretchers.
+	if (chopMode && loopingType != LoopType::TIMESTRETCHER_LEVEL_IF_ACTIVE) {
+		chopSamples =
+		    deluge::dsp::timestretch::chop::windowSamples(AudioEngine::chopLengthTimes100, sample->sampleRate);
+		int32_t grainSamples = chopSamples;
+
+		int64_t stretchDelta = static_cast<int64_t>(kMaxSampleValue) - static_cast<int64_t>(timeStretchRatio);
+		if (stretchDelta == 0) {
+			// Nothing to stretch. Don't keep asking for hops.
+			samplesTilHopEnd = 2147483647;
+			crossfadeIncrement = 0;
+			crossfadeProgress = kMaxSampleValue;
+			return true;
+		}
+
+		ChopCycleTiming const timing = getChopCycleTiming(grainSamples, timeStretchRatio);
+
+		samplesTilHopEnd = static_cast<int32_t>(timing.cycleLength - timing.crossfadeLength);
+		crossfadeIncrement = static_cast<uint32_t>(kMaxSampleValue) / static_cast<uint32_t>(timing.crossfadeLength);
+		crossfadeProgress = 0;
+
+		// Slowing down (ratio < 1) jumps the read position back by one grain; speeding up jumps it forward.
+		int32_t jumpDirection = stretchDelta > 0 ? -1 : 1;
+		int64_t newSamplePos =
+		    static_cast<int64_t>(samplePos) + static_cast<int64_t>(jumpDirection) * grainSamples * playDirection;
+
+		int32_t waveformStartSample = (playDirection == 1) ? 0 : sample->lengthInSamples - 1;
+		int32_t waveformEndSample = (playDirection == 1) ? sample->lengthInSamples : -1;
+
+		if ((newSamplePos - waveformStartSample) * playDirection < 0) {
+			newSamplePos = waveformStartSample;
+		}
+
+		newHeadBytePos = sample->audioDataStartPosBytes + static_cast<int32_t>(newSamplePos) * bytesPerSample;
+		clampToStartIfNotLoaded();
+
+		if ((newSamplePos - waveformEndSample) * playDirection >= 0) {
+			playHeadStillActive[PLAY_HEAD_NEWER] = false;
+			crossfadeIncrement = 0;
+			return true;
+		}
+
+		bool success = setupNewPlayHead(sample, voiceSample, guide, newHeadBytePos, 0, priorityRating, loopingType);
+		if (!success) {
+			// Same recovery as the stock path: put the old reader back without clobbering timeStretcher.
+			static_cast<SampleLowLevelReader&>(*voiceSample) = SampleLowLevelReader(olderPartReader, true);
+			playHeadStillActive[PLAY_HEAD_NEWER] = playHeadStillActive[PLAY_HEAD_OLDER];
+			playHeadStillActive[PLAY_HEAD_OLDER] = false;
+			crossfadeIncrement = 0;
+			samplesTilHopEnd = 500;
+		}
+		else {
+			keepClusterForHopRetry(nullptr);
+		}
+
+		if (buffer && !olderHeadReadingFromBuffer) {
+			delugeDealloc(buffer);
+			buffer = nullptr;
+		}
+
+		updateClustersForHopBack(sample, samplePos, timeStretchRatio, phaseIncrement, playDirection, priorityRating);
+		AudioEngine::logAction("/hopEnd");
+		return true;
+	}
 
 	int32_t waveformStartByte = sample->audioDataStartPosBytes;
 	if (playDirection != 1) {
@@ -1348,6 +1489,10 @@ void TimeStretcher::updateClustersForHopBack(Sample* sample, int64_t samplePos, 
 	int64_t samplesBack = ((sample->sampleRate / 45) >> 1) + 1;
 	if (timeStretchRatio < kMaxSampleValue) {
 		samplesBack += ((int64_t)widestBeam * (kMaxSampleValue - timeStretchRatio)) >> 25;
+	}
+	if (chopMode) {
+		// CHOP hops jump back by the whole grain, so keep that range queued too. The knob can change at any time.
+		samplesBack += chopSamples;
 	}
 
 	int64_t lastSample = sample->lengthInSamples - 1;
