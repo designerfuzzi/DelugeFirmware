@@ -23,6 +23,7 @@
 #include "modulation/params/param.h"
 #include "util/containers.h"
 #include <algorithm>
+#include <array>
 #include <cstdint>
 
 class AutoParam;
@@ -290,6 +291,9 @@ private:
 	void beginEdit(int32_t scene);
 	/// Undo: the hold is over. If the scene changed, it goes into the undo history as one step
 	void commitEdit();
+	/// Song view's AFFECT ENTIRE hold, its release not coming back to song view (a clip, the arranger, Glass, an undo
+	/// changed the view): the song's AFFECT ENTIRE goes back to how it was, and the release elsewhere is not a tap
+	void endSongHold();
 	/// Every list of locks kept outside the song (clear's own undo, the undo history), for tracks that go or change
 	template <typename F>
 	void forEachKeptList(F&& f);
@@ -311,11 +315,13 @@ private:
 	bool busy_ = false;
 	bool fileOpen_ = false;
 	bool tookEdit_ = false;
-	bool ledOpposite_ = false;           ///< SONG's LED is in the short half of its pulse, the other way from usual
-	bool songHoldKnown_ = false;         ///< Song view: an AFFECT ENTIRE hold is under way
-	bool songHoldBefore_ = false;        ///< Song view's AFFECT ENTIRE before that hold
-	int8_t pendingScene_ = kNoScene;     ///< Undo: the scene this hold is changing
-	deluge::vector<Lock> pendingBefore_; ///< Undo: its locks before the hold
+	bool ledOpposite_ = false;    ///< SONG's LED is in the short half of its pulse, the other way from usual
+	bool songHoldKnown_ = false;  ///< Song view: an AFFECT ENTIRE hold is under way
+	bool songHoldBefore_ = false; ///< Song view's AFFECT ENTIRE before that hold
+	uint8_t pendingScenes_ = 0;   ///< Undo: one bit per scene changed and not yet stored as a step
+	/// Undo: each pending scene's locks before its hold. One per scene, so a step held back while the card is busy
+	/// doesn't lose the next scene's before
+	std::array<deluge::vector<Lock>, kNumScenes> pendingBefore_;
 	int32_t clipCount_ = 0;
 };
 

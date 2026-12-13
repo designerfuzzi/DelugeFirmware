@@ -20,6 +20,7 @@
 #include "gui/ui/sound_editor.h"
 #include "gui/ui/ui.h"
 #include "gui/views/affect_all.h"
+#include "gui/views/arranger_view.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/session_view.h"
 #include "gui/views/view.h"
@@ -286,7 +287,9 @@ bool sameLocks(deluge::vector<Lock> const& x, deluge::vector<Lock> const& y) {
 template <typename F>
 void Scenes::forEachKeptList(F&& f) {
 	f(undo_);
-	f(pendingBefore_);
+	for (deluge::vector<Lock>& before : pendingBefore_) {
+		f(before);
+	}
 	for (ConsequenceSceneLocks* c = ConsequenceSceneLocks::first; c != nullptr; c = c->nextLive) {
 		f(c->locks[BEFORE]);
 		f(c->locks[AFTER]);
@@ -294,50 +297,72 @@ void Scenes::forEachKeptList(F&& f) {
 }
 
 void Scenes::beginEdit(int32_t scene) {
-	if (currentSong == nullptr || scene < 0 || scene >= kNumScenes || pendingScene_ == scene) {
+	if (currentSong == nullptr || scene < 0 || scene >= kNumScenes) {
 		return;
 	}
-	commitEdit();
-	if (pendingScene_ != kNoScene) {
-		return; // The last one couldn't be stored just now (card busy): it takes this in with it
+	uint8_t bit = static_cast<uint8_t>(1u << scene);
+	if ((pendingScenes_ & bit) != 0) {
+		return; // Its before is already kept
 	}
-	pendingScene_ = static_cast<int8_t>(scene);
-	pendingBefore_ = currentSong->scenes.locks[scene];
+	// Another scene's edit is its own step. If the card is busy that one waits, and this one's before is kept beside
+	// it: both go in as one step from routine()
+	commitEdit();
+	pendingScenes_ |= bit;
+	pendingBefore_[scene] = currentSong->scenes.locks[scene];
 }
 
 void Scenes::commitEdit() {
-	if (pendingScene_ == kNoScene) {
+	if (pendingScenes_ == 0) {
 		return;
 	}
 	if (sdRoutineLock) {
-		return; // routine() stores it once the card is done
+		return; // routine() stores it once the card is done: the action log must not be touched in the card routine
 	}
-	int32_t scene = pendingScene_;
-	pendingScene_ = kNoScene;
-	if (currentSong == nullptr || sameLocks(pendingBefore_, currentSong->scenes.locks[scene])) {
-		pendingBefore_.clear();
-		return;
+	uint8_t pending = pendingScenes_;
+	pendingScenes_ = 0;
+	// Always its own step, and allowed from a menu too: a hold can turn SELECT. Scenes held back while the card was
+	// busy go into the same step
+	Action* action = nullptr;
+	bool failed = (currentSong == nullptr);
+	for (int32_t scene = 0; scene < kNumScenes; scene++) {
+		if ((pending & (1u << scene)) == 0) {
+			continue;
+		}
+		deluge::vector<Lock>& before = pendingBefore_[scene];
+		if (failed || sameLocks(before, currentSong->scenes.locks[scene])) {
+			before.clear();
+			continue;
+		}
+		if (action == nullptr) {
+			action = actionLogger.getNewAction(ActionType::SCENE_LOCKS, ActionAddition::NOT_ALLOWED);
+			if (action == nullptr) {
+				failed = true;
+				before.clear();
+				continue;
+			}
+		}
+		void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceSceneLocks));
+		if (memory == nullptr) {
+			before.clear();
+			continue;
+		}
+		action->addConsequence(new (memory) ConsequenceSceneLocks(static_cast<int8_t>(scene), std::move(before),
+		                                                          currentSong->scenes.locks[scene]));
+		before = {};
 	}
-	// Always its own step, and allowed from a menu too: a hold can turn SELECT
-	Action* action = actionLogger.getNewAction(ActionType::SCENE_LOCKS, ActionAddition::NOT_ALLOWED);
-	void* memory =
-	    (action != nullptr) ? GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceSceneLocks)) : nullptr;
-	if (memory == nullptr) {
-		pendingBefore_.clear();
-		return;
+	if (action != nullptr) {
+		actionLogger.closeAction(ActionType::SCENE_LOCKS);
 	}
-	action->addConsequence(new (memory) ConsequenceSceneLocks(static_cast<int8_t>(scene), std::move(pendingBefore_),
-	                                                          currentSong->scenes.locks[scene]));
-	pendingBefore_ = {};
-	actionLogger.closeAction(ActionType::SCENE_LOCKS);
 }
 
 void Scenes::undoneOrRedone(Song* song) {
 	if (song != currentSong) {
 		return;
 	}
-	pendingScene_ = kNoScene;
-	pendingBefore_.clear();
+	pendingScenes_ = 0;
+	for (deluge::vector<Lock>& before : pendingBefore_) {
+		before.clear();
+	}
 	dirty_ = true; // The held table catches up from routine()
 	redraw();      // Undo shows its own message
 }
@@ -606,8 +631,13 @@ void Scenes::routine() {
 		padUp();
 		redraw();
 	}
+	// Song view's AFFECT ENTIRE hold with song view gone from under it: its release won't reach song view. The hold
+	// itself goes on in a clip if AFFECT ENTIRE is still down, and is stored as its undo step on the release
+	if (songHoldKnown_ && getRootUI() != &sessionView) {
+		endSongHold();
+	}
 	// An edit whose hold ended without the release reaching us (a view change) still becomes its undo step
-	if (pendingScene_ != kNoScene && heldPad_ < 0 && !Buttons::isButtonPressed(deluge::hid::button::AFFECT_ENTIRE)) {
+	if (pendingScenes_ != 0 && heldPad_ < 0 && !Buttons::isButtonPressed(deluge::hid::button::AFFECT_ENTIRE)) {
 		commitEdit();
 	}
 	pulseLed();
@@ -1491,6 +1521,10 @@ void Scenes::clearHeldScene() {
 }
 
 bool Scenes::affectEntireInClip(bool on) {
+	// A press or release here of a hold that began in song view (before routine() has caught up): not a tap here
+	if (songHoldKnown_ && getRootUI() != &sessionView) {
+		endSongHold();
+	}
 	if (on) {
 		affectEntireUsed_ = false;
 		affectEntireArmed_ = true;
@@ -1516,9 +1550,12 @@ bool Scenes::affectEntireInSong(bool on) {
 		return false;
 	}
 	if (on) {
-		// The knobs only reach the song's master FX with song view's AFFECT ENTIRE on: on while held
+		// The knobs only reach the song's master FX with song view's AFFECT ENTIRE on: on while held. A hold whose
+		// release never came back keeps its own before, not the value it forced on
+		if (!songHoldKnown_) {
+			songHoldBefore_ = currentSong->affectEntire;
+		}
 		songHoldKnown_ = true;
-		songHoldBefore_ = currentSong->affectEntire;
 		if (!currentSong->affectEntire) {
 			currentSong->affectEntire = true;
 			view.setActiveModControllableTimelineCounter(currentSong);
@@ -1540,6 +1577,23 @@ bool Scenes::affectEntireInSong(bool on) {
 		}
 	}
 	return tap;
+}
+
+void Scenes::endSongHold() {
+	if (!songHoldKnown_) {
+		return;
+	}
+	songHoldKnown_ = false;
+	affectEntireArmed_ = false; // Its release, wherever it lands, is not a tap
+	if (currentSong == nullptr || currentSong->affectEntire == songHoldBefore_) {
+		return;
+	}
+	currentSong->affectEntire = songHoldBefore_;
+	// The arranger shares the song's AFFECT ENTIRE: its knobs and LED catch up as its own toggle does. Song view
+	// catches up when it comes back
+	if (getRootUI() == &arrangerView && getCurrentUI() == getRootUI() && currentUIMode == UI_MODE_NONE) {
+		view.setActiveModControllableTimelineCounter(currentSong);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1617,9 +1671,12 @@ void Scenes::songGone(Song* song) {
 		heldPad_ = -1;
 		songAffectEntireForced_ = false;
 		fileOpen_ = false;
-		pendingScene_ = kNoScene;
-		pendingBefore_.clear();
+		pendingScenes_ = 0;
+		for (deluge::vector<Lock>& before : pendingBefore_) {
+			before.clear();
+		}
 		songHoldKnown_ = false;
+		affectEntireArmed_ = false;
 	}
 }
 
@@ -1633,9 +1690,12 @@ void Scenes::songBecameCurrent() {
 	fileOpen_ = false;
 	clipCount_ = -1;
 	dirty_ = true;
-	pendingScene_ = kNoScene;
-	pendingBefore_.clear();
+	pendingScenes_ = 0;
+	for (deluge::vector<Lock>& before : pendingBefore_) {
+		before.clear();
+	}
 	songHoldKnown_ = false;
+	affectEntireArmed_ = false; // An AFFECT ENTIRE held through the load: its release is not a tap in this song
 }
 
 // ---------------------------------------------------------------------------------------------------------------

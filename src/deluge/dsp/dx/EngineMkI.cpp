@@ -36,73 +36,34 @@ static const uint16_t ENV_BITDEPTH = 14;
 
 static const uint16_t SINLOG_BITDEPTH = 10;
 static const uint16_t SINLOG_TABLESIZE = 1 << SINLOG_BITDEPTH;
-static uint16_t sinLogTable[SINLOG_TABLESIZE];
 
 static const uint16_t SINEXP_BITDEPTH = 10;
 static const uint16_t SINEXP_TABLESIZE = 1 << SINEXP_BITDEPTH;
-static uint16_t sinExpTable[SINEXP_TABLESIZE];
 
 const uint16_t ENV_MAX = 1 << ENV_BITDEPTH;
 
-static inline uint16_t sinLog(uint16_t phi) {
-	const uint16_t SINLOG_TABLEFILTER = SINLOG_TABLESIZE - 1;
-	const uint16_t index = (phi & SINLOG_TABLEFILTER);
-
-	switch ((phi & (SINLOG_TABLESIZE * 3))) {
-	case 0:
-		return sinLogTable[index];
-	case SINLOG_TABLESIZE:
-		return sinLogTable[index ^ SINLOG_TABLEFILTER];
-	case SINLOG_TABLESIZE * 2:
-		return sinLogTable[index] | NEGATIVE_BIT;
-	default:
-		return sinLogTable[index ^ SINLOG_TABLEFILTER] | NEGATIVE_BIT;
-	}
-}
-
+// render()'s tables, made straight from the stock maths (the same expressions, types and rounding the stock quarter
+// wave tables sinLogTable and sinExpTable used), so the values are the same bit for bit without keeping those 4 KB of
+// statics in on-chip RAM for good. sinLogHalf[i] and sinLogHalf[2047 - i] are both the stock sinLogTable[i];
+// sinExpRev[1023 - i] is 4096 + the stock sinExpTable[i]. The one DxEngine holds the only copy.
 EngineMkI::EngineMkI() {
 	float bitReso = SINLOG_TABLESIZE;
-
 	for (int i = 0; i < SINLOG_TABLESIZE; i++) {
 		float x1 = sin(((0.5 + i) / bitReso) * M_PI / 2.0);
-		sinLogTable[i] = round(-1024 * log2(x1));
+		const uint16_t value = round(-1024 * log2(x1));
+		tables_.sinLogHalf[i] = value;
+		tables_.sinLogHalf[(2 * SINLOG_TABLESIZE - 1) - i] = value;
 	}
 
 	bitReso = SINEXP_TABLESIZE;
 	for (int i = 0; i < SINEXP_TABLESIZE; i++) {
 		float x1 = (pow(2, float(i) / bitReso) - 1) * 4096;
-		sinExpTable[i] = round(x1);
-	}
-
-	for (int i = 0; i < 2048; i++) {
-		const int index = (i & 1024) ? (i & 1023) ^ 1023 : (i & 1023);
-		tables_.sinLogHalf[i] = sinLogTable[index];
-	}
-	for (int i = 0; i < 1024; i++) {
-		tables_.sinExpRev[i] = 4096 + sinExpTable[i ^ 1023];
+		const uint16_t value = round(x1);
+		tables_.sinExpRev[(SINEXP_TABLESIZE - 1) - i] = 4096 + value;
 	}
 }
 
-inline int32_t mkiSin(int32_t phase, uint16_t env) {
-	uint16_t expVal = sinLog(phase >> (22 - SINLOG_BITDEPTH)) + (env);
-	// int16_t expValShow = expVal;
-
-	const bool isSigned = expVal & NEGATIVE_BIT;
-	expVal &= ~NEGATIVE_BIT;
-
-	const uint16_t SINEXP_FILTER = 0x3FF;
-	uint16_t result = 4096 + sinExpTable[(expVal & SINEXP_FILTER) ^ SINEXP_FILTER];
-
-	// uint16_t resultB4 = result;
-	result >>= (expVal >> 10); // exp
-
-	if (isSigned)
-		return (-result - 1) << 13;
-	else
-		return result << 13;
-}
-
-// The kernels render() uses. Same output as mkiSin() and v1.63's member computes, bit for bit, made cheaper for the
+// The kernels render() uses. Same output as v1.63's mkiSin() and member computes, bit for bit, made cheaper for the
 // A9 (about 12 instructions a sine instead of about 25, and no branches):
 // - the sine is read from a half wave table, not a quarter wave picked by a switch (FM moves the quadrant every few
 //   samples, so the compare chain kept mispredicting); the exp table is stored reversed with its 4096 added; the sign

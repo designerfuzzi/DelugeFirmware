@@ -3846,8 +3846,18 @@ void InstrumentClip::keepMonoLineAfterSwap(bool wasMono, Song* song) {
 		monoMode = true;
 		monoParked = false;
 		if (!wasMono) {
-			// Back from parked: set up as the Mono Seq menu does
-			ensureMonoScaleMode(song);
+			// Back from parked: the mono grid needs scale mode, as the Mono Seq menu sets up. But this happens while
+			// the user only scrolls presets, so take the song's key as it is: ensureMonoScaleMode() calls
+			// song->setRootNote(), which re-guesses the song-wide scale from this clip's notes (out-of-scale notes
+			// added while parked with scale mode off) and moves every other scale-mode clip's grid. Out-of-scale
+			// notes still play their own pitch but have no row on the grid, as in any scale-mode clip. Doing it here
+			// also stops the clip view's render from making the same re-guess, as the clip is in scale mode by then.
+			if (!inScaleMode
+			    && !(output->type == OutputType::MIDI_OUT
+			         && MIDITranspose::controlMethod == MIDITransposeControlMethod::CHROMATIC
+			         && static_cast<NonAudioInstrument*>(output)->getChannel() == MIDI_CHANNEL_TRANSPOSE)) {
+				inScaleMode = true;
+			}
 			yScroll = getMonoYScroll(song);
 		}
 	}

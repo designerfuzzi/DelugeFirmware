@@ -147,6 +147,16 @@ constexpr uint8_t kBrowserSelHeader[7] = {0xF0, 0x00, 0x21, 0x7B, 0x01, 0x02, 0x
 constexpr int32_t kBrowserWindow = 48; ///< Items sent around the selected one
 constexpr int32_t kBrowserNameMax = 24;
 
+/// FEATURES (0x5D), once per subscription: version, then the feature level, so Glass knows how this firmware numbers
+/// its lists (Glass reads the LPF mode and osc type by number, and new ones went in the middle). A page from before
+/// it ignores it; a firmware from before it sends none, and Glass works the layout out from what it sees.
+/// Level 1 (the first build that sends it): LPF modes 12DB 24DB DRIVE BROPHET BRUNO106 BROOG CHIP BRASH101 SVF-B
+/// SVF-N (then OFF); osc types up to BRIBERSAW, CHIP, then SAMPLE DX7 DRUM_SYNTH INPUT_L INPUT_R INPUT_STEREO.
+/// Raise it when a list Glass numbers changes order.
+constexpr uint8_t kFeaturesHeader[7] = {0xF0, 0x00, 0x21, 0x7B, 0x01, 0x02, 0x5D};
+constexpr uint8_t kFeatureLevel = 1;
+bool featuresSent = false;
+
 // Engine codes: a drum_synth::Engine number (0 up, append-only, saved with sounds), or one of these
 constexpr uint8_t kCodeTb303 = 0x7A;
 constexpr uint8_t kCodeDelugeSynth = 0x7B; ///< Subtractive, FM or ringmod oscillators: synthMode says which
@@ -1899,9 +1909,19 @@ ModelStackWithThreeMainThings* panelModelStack(void* memory, Sound* sound, Param
 /// value as its own: nothing changes in what you hear, and from then on the amount moves only the amount
 /// Each get...AutoParamFromId builds on the same model stack memory, so the amount's value is read before the
 /// feedback is fetched: holding both at once leaves both pointing at the last one
+/// A following feedback takes the amount after its cables and automation (Sound::render), so an amount with either
+/// is never split: the knob's value alone would freeze the feedback where the modulation was. It keeps following.
 void splitDelayFeedback(ModelStackWithThreeMainThings* modelStack) {
+	PatchCableSet* cables = modelStack->paramManager->getPatchCableSetAllowJibberish();
+	if (cables != nullptr) {
+		ParamDescriptor amountDestination;
+		amountDestination.setToHaveParamOnly(P::GLOBAL_DELAY_FEEDBACK);
+		if (cables->doesDestinationDescriptorHaveAnyCables(amountDestination)) {
+			return;
+		}
+	}
 	ModelStackWithAutoParam* amount = modelStack->getPatchedAutoParamFromId(P::GLOBAL_DELAY_FEEDBACK);
-	if (amount == nullptr || amount->autoParam == nullptr) {
+	if (amount == nullptr || amount->autoParam == nullptr || amount->autoParam->isAutomated()) {
 		return;
 	}
 	const int32_t amountValue = amount->autoParam->getCurrentValue();
@@ -2500,6 +2520,9 @@ constexpr int32_t kMaxDrumPanel = 40;
 /// every new panel kind
 constexpr uint8_t kLastTablePanel = 19;
 constexpr int32_t kDrumTranspose = 48;
+/// The panels' osc Type knobs read up to SAMPLE (the page's list ends there: an input on osc 2 shows as SAMPLE). Named,
+/// not a number, so a type put in before SAMPLE (CHIP was) can't clamp SAMPLE onto it
+constexpr uint8_t kLastPanelOscType = util::to_underlying(OscType::SAMPLE);
 using PC = DrumPanelControl;
 // The row's own settings, at the end of most drum panels
 #define DRUM_PANEL_ROW                                                                                                 \
@@ -2729,11 +2752,11 @@ constexpr DrumPanelControl kDx7Tail[7] = {
 		DKind::STANDARD, P::LOCAL_ENV_##e##_RELEASE                                                                    \
 	}
 constexpr DrumPanelControl kSubtractivePanel[kNumSubtractivePanel] = {
-    {DKind::OSC_TYPE, 0, 8},
+    {DKind::OSC_TYPE, 0, kLastPanelOscType},
     {DKind::TRANSPOSE, 0},
     {DKind::STANDARD, P::LOCAL_OSC_A_PHASE_WIDTH},
     {DKind::STANDARD, P::LOCAL_OSC_A_VOLUME},
-    {DKind::OSC_TYPE, 1, 8},
+    {DKind::OSC_TYPE, 1, kLastPanelOscType},
     {DKind::TRANSPOSE, 1},
     {DKind::STANDARD, P::LOCAL_OSC_B_PHASE_WIDTH},
     {DKind::STANDARD, P::LOCAL_OSC_B_VOLUME},
@@ -2793,10 +2816,10 @@ constexpr DrumPanelControl kFmPanel[kNumFmPanel] = {
     {DKind::UNPATCHED, P::UNPATCHED_PORTAMENTO},
 };
 constexpr DrumPanelControl kRingmodPanel[kNumRingmodPanel] = {
-    {DKind::OSC_TYPE, 0, 8},
+    {DKind::OSC_TYPE, 0, kLastPanelOscType},
     {DKind::TRANSPOSE, 0},
     {DKind::STANDARD, P::LOCAL_OSC_A_PHASE_WIDTH},
-    {DKind::OSC_TYPE, 1, 8},
+    {DKind::OSC_TYPE, 1, kLastPanelOscType},
     {DKind::TRANSPOSE, 1},
     {DKind::STANDARD, P::LOCAL_OSC_B_PHASE_WIDTH},
     {DKind::SYNC},
@@ -4482,14 +4505,14 @@ struct SoundControl {
 	}
 PLACE_SDRAM_RODATA constexpr SoundControl kSoundTable[] = {
     // 0 OSC 1: type, level, transpose, PW, wave position, carrier feedback
-    {{DKind::OSC_TYPE, 0, 12}, S_OSC1, 4},
+    {{DKind::OSC_TYPE, 0, util::to_underlying(OscType::INPUT_STEREO)}, S_OSC1, 4},
     {{DKind::STANDARD, P::LOCAL_OSC_A_VOLUME}, S_OSC1},
     {{DKind::TRANSPOSE, 0}, S_OSC1},
     {{DKind::STANDARD, P::LOCAL_OSC_A_PHASE_WIDTH}, S_OSC1, 1},
     {{DKind::STANDARD, P::LOCAL_OSC_A_WAVE_INDEX}, S_OSC1, 2},
     {{DKind::STANDARD, P::LOCAL_CARRIER_0_FEEDBACK}, S_OSC1, 3},
     // 6 OSC 2
-    {{DKind::OSC_TYPE, 1, 12}, S_OSC2, 4},
+    {{DKind::OSC_TYPE, 1, util::to_underlying(OscType::INPUT_STEREO)}, S_OSC2, 4},
     {{DKind::STANDARD, P::LOCAL_OSC_B_VOLUME}, S_OSC2},
     {{DKind::TRANSPOSE, 1}, S_OSC2},
     {{DKind::STANDARD, P::LOCAL_OSC_B_PHASE_WIDTH}, S_OSC2, 1},
@@ -6317,6 +6340,9 @@ void HIDSysex::requestState(MIDICable& cable, uint8_t* data, int32_t len) {
 	refreshPanels = true;
 	midiStateCable = &cable;
 	midiStateUntil = AudioEngine::audioSampleTimer + 2 * kSampleRate;
+	if (data[2] == 0 || !wasActive) {
+		featuresSent = false; // A new page (or a reload) learns the feature level again
+	}
 	// Mode 0, or a keepalive that starts a new subscription, sends everything
 	sendStateIfChanged(data[2] == 0 || !wasActive);
 }
@@ -6379,6 +6405,12 @@ void HIDSysex::sendStateIfChanged(bool force) {
 			memcpy(lastState, body, len);
 			lastStateLen = len;
 		}
+	}
+
+	// The feature level: once per subscription (requestState clears it), and again next time round if there wasn't room
+	if (!featuresSent) {
+		const uint8_t features[2] = {kStateVersion, kFeatureLevel};
+		featuresSent = sendFramed(*midiStateCable, kFeaturesHeader, false, features, 2);
 	}
 
 	uint8_t rows[kStateMaxRows + 2];

@@ -109,6 +109,7 @@ int32_t numMallocTimes = 0;
 #endif
 namespace deluge::memory {
 PLACE_SDRAM_BSS alignas(8) uint8_t slowBlockSpare[kSlowBlockSpareSize];
+PLACE_SDRAM_BSS void const* slowBlockSpareOwner; // zero: the section is cleared before constructors
 } // namespace deluge::memory
 
 extern "C" void* delugeAlloc(unsigned int requiredSize, bool mayUseOnChipRam) {

@@ -190,12 +190,16 @@ char const* getPatchedParamShortName(ParamType type) {
 	}
 }
 
+// True when this LPF mode's morph knob is drive, going by the same names as the filter menu (getMorphName): every
+// ladder but CHIP, whose morph sweeps its mode (LP > BP > HP > notch) and so keeps the plain morph name.
+static bool lpfMorphIsDrive(FilterMode lpfMode) {
+	return dsp::filter::SpecificFilter(lpfMode).getMorphName() == l10n::String::STRING_FOR_DRIVE;
+}
+
 char const* getPatchedParamShortName(ParamType type, ModControllableAudio* modControllable) {
 	if (modControllable != nullptr) {
 		// See getParamDisplayName: the ladder filters rename morph after what it actually does.
-		if (type == LOCAL_LPF_MORPH
-		    && dsp::filter::SpecificFilter(modControllable->lpfMode).getFamily()
-		           == dsp::filter::FilterFamily::LP_LADDER) {
+		if (type == LOCAL_LPF_MORPH && lpfMorphIsDrive(modControllable->lpfMode)) {
 			return "LPF Drive";
 		}
 		if (type == LOCAL_HPF_MORPH
@@ -419,10 +423,10 @@ char const* getParamDisplayName(Kind kind, int32_t p, ModControllableAudio* modC
 		                  || (kind == Kind::UNPATCHED_GLOBAL && p == UnpatchedGlobal::UNPATCHED_HPF_MORPH);
 
 		// The ladder filters repurpose morph, so they name it after what it actually does. The SVF modes really do
-		// morph, and a filter which is off has no morph param at all, so both keep the default name.
+		// morph, and a filter which is off has no morph param at all, so both keep the default name. So does CHIP,
+		// whose morph sweeps its filter mode.
 		if (isLPFMorph) {
-			if (dsp::filter::SpecificFilter(modControllable->lpfMode).getFamily()
-			    == dsp::filter::FilterFamily::LP_LADDER) {
+			if (lpfMorphIsDrive(modControllable->lpfMode)) {
 				return l10n::get(STRING_FOR_LPF_DRIVE);
 			}
 		}

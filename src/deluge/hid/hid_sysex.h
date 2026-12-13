@@ -16,6 +16,7 @@ void readBlock(MIDICable& cable);
 /// (repeat about once a second; sending stops 2 s after the last one), mode 2 <n> = choose picker option n,
 /// mode 3 <hi> <lo> = move the preset browser to that item, mode 4 = press SELECT, mode 5 = press BACK.
 /// Replies: 0x42 STATE, 0x43 KIT_ROWS, 0x44 TEXT, 0x45 PICKER (any open context menu), 0x46 BROWSER, 0x47 BROWSER_SEL.
+/// And 0x5D FEATURES once per subscription: version 0, feature level (1 = the first build that sends it).
 void requestState(MIDICable& cable, uint8_t* data, int32_t len);
 void sendStateIfChanged(bool force = false);
 /// Just the engine panel (BRUNO106 / BROPHET), from the COMPANION_PANEL UI timer while one is showing

@@ -71,6 +71,7 @@
 #include "model/instrument/kit.h"
 #include "model/instrument/melodic_instrument.h"
 #include "model/instrument/midi_instrument.h"
+#include "model/mod_controllable/mod_controllable_audio.h"
 #include "model/model_stack.h"
 #include "model/note/note_row.h"
 #include "model/settings/runtime_feature_settings.h"
@@ -80,6 +81,7 @@
 #include "modulation/automation/auto_param.h"
 #include "modulation/params/param.h"
 #include "modulation/params/param_collection.h"
+#include "modulation/params/param_manager.h"
 #include "modulation/params/param_set.h"
 #include "playback/autofill.h"
 #include "playback/mode/arrangement.h"
@@ -924,6 +926,17 @@ void View::modEncoderAction_existentParam(int32_t whichModEncoder, int32_t offse
 	params::Kind kind = modelStackWithParam->paramCollection->getParamKind();
 
 	int32_t value = modelStackWithParam->autoParam->getValuePossiblyAtPos(modPos, modelStackWithParam);
+	// SHIFT + delay amount on an older song, whose feedback still follows its amount: the turn carries on from the
+	// amount, as the feedback menu does, not from the marker value just above the minimum (which dropped the feedback
+	// to almost nothing on the first click)
+	if (modelStackWithParam->paramId == params::UNPATCHED_DELAY_FEEDBACK
+	    && (kind == params::Kind::UNPATCHED_SOUND || kind == params::Kind::UNPATCHED_GLOBAL)
+	    && value == ModControllableAudio::kDelayFeedbackFollowsAmount) {
+		ParamManager* paramManager = modelStackWithParam->paramManager;
+		value = (kind == params::Kind::UNPATCHED_SOUND)
+		            ? paramManager->getPatchedParamSet()->getValue(params::GLOBAL_DELAY_FEEDBACK)
+		            : paramManager->getUnpatchedParamSet()->getValue(params::UNPATCHED_DELAY_AMOUNT);
+	}
 	int32_t knobPos = modelStackWithParam->paramCollection->paramValueToKnobPos(value, modelStackWithParam);
 	int32_t newKnobPos = calculateKnobPosForModEncoderTurn(kind, knobPos, offset);
 

@@ -94,7 +94,7 @@ void trigger(Voice& v, float slop, uint32_t seed) {
 	if (!v.started) {
 		// A fresh voice: the VCO was running all along, somewhere in its cycle
 		v.phase = static_cast<uint32_t>((rnd() + 1.f) * 2147483647.f);
-		v.count = static_cast<uint32_t>(rnd() * 4.f) & 3u;
+		v.count = static_cast<uint32_t>((rnd() + 1.f) * 2.f) & 3u; // rnd() is -1..1: 0..3 evenly, never negative
 		v.seed = seed | 1u;
 	}
 }

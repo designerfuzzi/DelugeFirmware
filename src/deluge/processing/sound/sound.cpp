@@ -3858,6 +3858,11 @@ bool Sound::ensureTb303() {
 			return false;
 		}
 	}
+	// The 303's knob mapping cache and saturation state, made here (menu, picker, song or preset load: every way a
+	// Sound becomes a 303 comes through this) so renderTb303 never calls the allocator from the audio render. If it
+	// can't be made the 303 still plays: the mapping is worked out every buffer and the saturation is skipped, as
+	// before when there was no memory.
+	(void)engineFx_.getOrMake();
 	return true;
 }
 
@@ -3930,8 +3935,9 @@ void Sound::renderTb303(ParamManagerForTimeline* paramManager, std::span<q31_t> 
 	deluge::dsp::tb303::Controls controls;
 
 	// The knobs with libm in their mapping, worked out again only when their values move: a still knob gives the same
-	// answer it did last time. Kept in the engine state block; without one (no memory), worked out every time.
-	EngineFxState* engineFx = engineFx_.getOrMake();
+	// answer it did last time. Kept in the engine state block (made by ensureTb303, never here: no allocator in
+	// render); without one (no memory), worked out every time.
+	EngineFxState* engineFx = engineFx_.get();
 	EngineFxState::Tb303Mapping scratch;
 	EngineFxState::Tb303Mapping& map = engineFx ? engineFx->tb303Mapping : scratch;
 	const int32_t cutoffValue = patchedParams->getValue(params::LOCAL_LPF_FREQ);
@@ -4010,7 +4016,7 @@ void Sound::renderTb303(ParamManagerForTimeline* paramManager, std::span<q31_t> 
 	tb303_->render(buffer, kOutputGain);
 
 	// The sound's saturation, at the same point and level the voices get it
-	EngineFxState* fx = saturation.drive ? engineFx_.getOrMake() : nullptr;
+	EngineFxState* fx = saturation.drive ? engineFx : nullptr;
 	if (fx != nullptr) {
 		if (saturation.type != deluge::dsp::SaturationType::CLASSIC) {
 			getSaturator(deluge::dsp::Saturator::kVoiceUnit).process(buffer.data(), buffer.size(), fx->tb303Saturation);
