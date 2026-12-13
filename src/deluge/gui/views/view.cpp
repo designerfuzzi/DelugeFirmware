@@ -1129,7 +1129,10 @@ bool View::sliceKnobTurned(int32_t whichModEncoder, int32_t offset, ModelStackWi
 		static uint32_t lastTurnTime = 0;
 		uint32_t now = AudioEngine::audioSampleTimer;
 		uint32_t sinceLast = now - lastTurnTime;
-		int32_t msPerClick = (sinceLast < kSampleRate / 40) ? 20 : (sinceLast < kSampleRate / 16) ? 5 : 1;
+		int32_t msPerClick = sliceStartOneMsClicks            ? 1
+		                     : (sinceLast < kSampleRate / 40) ? 20
+		                     : (sinceLast < kSampleRate / 16) ? 5
+		                                                      : 1;
 		lastTurnTime = now;
 
 		int32_t move = holder.getSliceStartMove(slice);
@@ -1165,6 +1168,123 @@ bool View::sliceKnobTurned(int32_t whichModEncoder, int32_t offset, ModelStackWi
 
 	if (getRootUI() == &instrumentClipView || getRootUI() == &automationView) {
 		instrumentClipView.retriggerSliceAudition(sound, slice);
+	}
+	return true;
+}
+
+namespace {
+enum class SliceKnob : uint8_t { NONE, SLICE, START, PITCH };
+constexpr int32_t kSliceSemitone = (1 << 29) / 12; // Pitch adjust preset value per semitone
+
+PLACE_SDRAM_TEXT int32_t roundedDiv(int32_t a, int32_t b) {
+	return (a >= 0) ? (a + b / 2) / b : -((-a + b / 2) / b);
+}
+
+/// Which slice job mod button / knob has on this sound, as sliceKnobTurned() decides it
+PLACE_SDRAM_TEXT SliceKnob sliceKnobOf(Sound* sound, int32_t button, int32_t which) {
+	const Source& source = sound->sources[0];
+	if (sound->getSynthMode() == SynthMode::FM || source.oscType != OscType::SAMPLE || !source.isSliced()) {
+		return SliceKnob::NONE;
+	}
+	const ParamDescriptor& descriptor = sound->modKnobs[button][which].paramDescriptor;
+	if (descriptor.isSetToParamWithNoSource(params::LOCAL_OSC_A_START_OFFSET)) {
+		return SliceKnob::SLICE;
+	}
+	if (button == 7 && which == 0) {
+		return SliceKnob::START;
+	}
+	if (descriptor.isSetToParamWithNoSource(params::LOCAL_PITCH_ADJUST)) {
+		return SliceKnob::PITCH;
+	}
+	return SliceKnob::NONE;
+}
+
+/// The row's current slice, and its sample holder (nullptr if no sample is loaded)
+PLACE_SDRAM_TEXT int32_t currentSliceOf(Sound* sound, ParamManager* paramManager, SampleHolderForVoice** holder) {
+	int32_t value = paramManager->getPatchedParamSet()->getValue(params::LOCAL_OSC_A_START_OFFSET);
+	auto* range = static_cast<MultisampleRange*>(sound->sources[0].ranges.getElement(0));
+	*holder = (range != nullptr && range->sampleHolder.audioFile != nullptr) ? &range->sampleHolder : nullptr;
+	return deluge::slices::sliceFromPreset(value, sound->sources[0].sliceCount);
+}
+
+/// A slice start move in ms, and the most it can be (one slice), for Glass
+PLACE_SDRAM_TEXT void sliceStartMs(SampleHolderForVoice* holder, int32_t slice, int32_t* moveMs, int32_t* rangeMs) {
+	auto* sample = static_cast<Sample*>(holder->audioFile);
+	int32_t samplesPerMs = std::max<int32_t>(1, static_cast<int32_t>(sample->sampleRate / 1000));
+	uint32_t sliceStart;
+	uint32_t sliceEnd;
+	deluge::slices::sliceBounds(slice, std::max<int32_t>(holder->sliceCount, 1), holder->startPos,
+	                            static_cast<uint32_t>(holder->getEndPos()), &sliceStart, &sliceEnd);
+	*moveMs = roundedDiv(holder->getSliceStartMove(slice), samplesPerMs);
+	*rangeMs = std::max<int32_t>(1, roundedDiv(static_cast<int32_t>(sliceEnd - sliceStart), samplesPerMs));
+}
+} // namespace
+
+PLACE_SDRAM_TEXT bool View::sliceKnobForCompanion(Sound* sound, ParamManager* paramManager, int32_t button,
+                                                  int32_t which, int32_t* pos, int32_t* shown, bool* bipolar,
+                                                  char* name, size_t nameSize) {
+	SliceKnob knob = sliceKnobOf(sound, button, which);
+	if (knob == SliceKnob::NONE || paramManager == nullptr || paramManager->getPatchedParamSet() == nullptr) {
+		return false;
+	}
+	int32_t n = sound->sources[0].sliceCount;
+	SampleHolderForVoice* holder;
+	int32_t slice = currentSliceOf(sound, paramManager, &holder);
+	if (knob == SliceKnob::SLICE) {
+		*pos = roundedDiv(slice * 127, n - 1);
+		*shown = slice + 1;
+		*bipolar = false;
+		snprintf(name, nameSize, "Slice of %d", static_cast<int>(n));
+	}
+	else if (knob == SliceKnob::PITCH) {
+		int32_t value = paramManager->getPatchedParamSet()->getValue(params::LOCAL_PITCH_ADJUST);
+		int32_t semitones = std::clamp<int32_t>(roundedDiv(value, kSliceSemitone), -24, 24);
+		*pos = 64 + roundedDiv(semitones * 64, 24);
+		*shown = semitones;
+		*bipolar = true;
+		snprintf(name, nameSize, "Pitch (semitones)");
+	}
+	else {
+		int32_t moveMs = 0;
+		int32_t rangeMs = 1;
+		if (holder != nullptr) {
+			sliceStartMs(holder, slice, &moveMs, &rangeMs);
+		}
+		*pos = std::clamp<int32_t>(64 + roundedDiv(moveMs * 64, rangeMs), 0, 127);
+		*shown = moveMs;
+		*bipolar = true;
+		snprintf(name, nameSize, "Slice %d start ms", static_cast<int>(slice + 1));
+	}
+	*pos = std::clamp<int32_t>(*pos, 0, 127);
+	return true;
+}
+
+PLACE_SDRAM_TEXT bool View::sliceKnobClicksTo(Sound* sound, ParamManager* paramManager, int32_t button, int32_t which,
+                                              int32_t pos, int32_t* clicks) {
+	SliceKnob knob = sliceKnobOf(sound, button, which);
+	if (knob == SliceKnob::NONE || paramManager == nullptr || paramManager->getPatchedParamSet() == nullptr) {
+		return false;
+	}
+	pos = std::clamp<int32_t>(pos, 0, 127);
+	int32_t n = sound->sources[0].sliceCount;
+	SampleHolderForVoice* holder;
+	int32_t slice = currentSliceOf(sound, paramManager, &holder);
+	if (knob == SliceKnob::SLICE) {
+		*clicks = roundedDiv(pos * (n - 1), 127) - slice;
+	}
+	else if (knob == SliceKnob::PITCH) {
+		int32_t value = paramManager->getPatchedParamSet()->getValue(params::LOCAL_PITCH_ADJUST);
+		int32_t semitones = std::clamp<int32_t>(roundedDiv(value, kSliceSemitone), -24, 24);
+		*clicks = roundedDiv((pos - 64) * 24, 64) - semitones;
+	}
+	else {
+		*clicks = 0;
+		if (holder != nullptr) {
+			int32_t moveMs;
+			int32_t rangeMs;
+			sliceStartMs(holder, slice, &moveMs, &rangeMs);
+			*clicks = roundedDiv((pos - 64) * rangeMs, 64) - moveMs; // 1 ms a click (sliceStartOneMsClicks)
+		}
 	}
 	return true;
 }
