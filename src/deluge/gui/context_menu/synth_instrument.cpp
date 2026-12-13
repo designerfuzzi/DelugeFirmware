@@ -218,6 +218,17 @@ bool previewSynthInit(size_t type) {
 	if (synthType.chip && synth->sources[0].oscType != OscType::CHIP) {
 		synth->sources[0].setOscType(OscType::CHIP);
 	}
+	if (synthType.bribersaw || synthType.chip) {
+		// The gold knobs every BRIBERSAW and CHIP preset has, so the init plays like them: SHAPE (pulse width) and
+		// portamento on Custom 1's pair, SHIFT / SYNC (osc 1 feedback) and DETUNE / WAVE (wave index) on Custom 2 / 3,
+		// not the blank synth's decimation and bitcrush
+		namespace params = deluge::modulation::params;
+		synth->modKnobs[6][0].paramDescriptor.setToHaveParamOnly(params::LOCAL_OSC_A_PHASE_WIDTH);
+		synth->modKnobs[6][1].paramDescriptor.setToHaveParamOnly(params::UNPATCHED_START
+		                                                         + params::UNPATCHED_PORTAMENTO);
+		synth->modKnobs[7][0].paramDescriptor.setToHaveParamOnly(params::LOCAL_CARRIER_0_FEEDBACK);
+		synth->modKnobs[7][1].paramDescriptor.setToHaveParamOnly(params::LOCAL_OSC_A_WAVE_INDEX);
+	}
 	if (synthType.mode == SynthMode::TB303) {
 		synth->setSynthMode(SynthMode::TB303, currentSong);
 		if (synth->isTb303()) {
@@ -456,12 +467,14 @@ char const* SynthCategoryMenu::getTitle() {
 }
 
 std::span<char const*> SynthCategoryMenu::getOptions() {
-	static std::array<char const*, synth_instruments::kMaxSynthCategories> options;
+	static std::array<char const*, synth_instruments::kMaxSynthCategories + 1> options;
 	const auto categories = synth_instruments::categoriesFor(kSynthInstruments[type_]);
+	// INIT first: the type's init synth, as the type list has been playing it
+	options[kInitOption] = l10n::get(l10n::String::STRING_FOR_SYNTH_TYPE_INIT);
 	for (size_t i = 0; i < categories.size(); i++) {
-		options[i] = (categories[i].label != nullptr) ? categories[i].label : l10n::get(categories[i].name);
+		options[i + 1] = (categories[i].label != nullptr) ? categories[i].label : l10n::get(categories[i].name);
 	}
-	return {options.data(), categories.size()};
+	return {options.data(), categories.size() + 1};
 }
 
 bool SynthCategoryMenu::setupFor(size_t type) {
@@ -502,7 +515,8 @@ bool SynthCategoryMenu::setupFor(size_t type) {
 			current = static_cast<int32_t>(c);
 		}
 	}
-	currentOption = current;
+	// Category c is option c + 1, after INIT
+	currentOption = current + 1;
 	scrollPos = currentOption;
 	return true;
 }
@@ -516,12 +530,39 @@ ActionResult SynthCategoryMenu::buttonAction(deluge::hid::Button b, bool on, boo
 			}
 			display->setNextTransitionDirection(-1);
 			close();
+			// Off INIT on the track's own type: its own synth back, as the types play it
+			if (currentOption == kInitOption) {
+				showSynthType(type_);
+			}
 			synthInstrumentMenu.setupFor(type_);
 			openUI(&synthInstrumentMenu);
 		}
 		return ActionResult::DEALT_WITH;
 	}
 	return ContextMenu::buttonAction(b, on, inCardRoutine);
+}
+
+void SynthCategoryMenu::selectEncoderAction(int8_t offset) {
+	const int32_t before = currentOption;
+	ContextMenu::selectEncoderAction(offset);
+	if (currentOption == before || (before != kInitOption && currentOption != kInitOption)) {
+		return;
+	}
+	// Onto INIT: the type's init synth. Off it: what the categories play (the track's own synth on its own type, else
+	// the same init, left as it is)
+	if (currentOption == kInitOption) {
+		previewSynthInit(type_);
+	}
+	else {
+		showSynthType(type_);
+	}
+	// After the swap: a loading message mustn't leave the option covered
+	if (display->haveOLED()) {
+		renderUIsForOled();
+	}
+	else {
+		drawCurrentOption();
+	}
 }
 
 ActionResult SynthCategoryMenu::padAction(int32_t x, int32_t y, int32_t velocity) {
@@ -533,10 +574,22 @@ bool SynthCategoryMenu::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 }
 
 bool SynthCategoryMenu::acceptCurrentOption() {
+	// INIT: keep the type's init synth (playing since it was highlighted), named after the type, as an empty folder
+	// keeps it
+	if (currentOption == kInitOption) {
+		display->setNextTransitionDirection(-1);
+		close();
+		previewSynthInit(type_);
+		char const* folder = kSynthInstruments[type_].folder;
+		char const* leaf = strrchr(folder, '/');
+		loadInstrumentPresetUI.pickerKeepInit(folder, (leaf != nullptr) ? leaf + 1 : folder);
+		return true;
+	}
+	const int32_t category = currentOption - 1;
 	char folder[48];
-	categoryFolder(type_, currentOption, folder, sizeof(folder));
+	categoryFolder(type_, category, folder, sizeof(folder));
 	lastType_ = static_cast<int32_t>(type_);
-	lastCategory_ = currentOption;
+	lastCategory_ = category;
 	display->setNextTransitionDirection(1);
 	close();
 	if (!loadInstrumentPresetUI.pickerOpenFolder(folder, type_)) {

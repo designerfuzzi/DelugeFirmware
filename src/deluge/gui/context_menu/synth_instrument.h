@@ -51,10 +51,12 @@ public:
 };
 
 /// The categories inside a synth type's folder (BASS, LEAD, PAD, MISC; BROPHET's are Pro-53's files, BNK1 to BNK8),
-/// each one offered only if it holds presets. The audition pads play the type's init synth. SELECT or SYNTH opens the
-/// preset browser in that folder, still playing the init until another preset is highlighted (SELECT straight away
-/// loads the one shown): turning SELECT previews the presets, SELECT keeps one, BACK there returns here playing the
-/// init again. BACK here returns to the types.
+/// each one offered only if it holds presets, after INIT, the type's own init synth. The audition pads play the type's
+/// init synth (on the track's own type, its own synth until INIT is highlighted). SELECT or SYNTH on INIT keeps the
+/// init synth, named after the type (BRUNO106_1, BRUNO106_2...); on a category it opens the preset browser in that
+/// folder, still playing the init until another preset is highlighted (SELECT straight away loads the one shown):
+/// turning SELECT previews the presets, SELECT keeps one, BACK there returns here playing the init again. BACK here
+/// returns to the types.
 class SynthCategoryMenu final : public ContextMenu {
 public:
 	SynthCategoryMenu() = default;
@@ -65,10 +67,13 @@ public:
 	char const* getTitle() override;
 	std::span<char const*> getOptions() override;
 	bool isCurrentOptionAvailable() override {
-		return currentOption < static_cast<int32_t>(hasPresets_.size()) && hasPresets_[currentOption];
+		return currentOption == kInitOption
+		       || (currentOption > kInitOption && currentOption <= static_cast<int32_t>(hasPresets_.size())
+		           && hasPresets_[currentOption - 1]);
 	}
 	bool canSeeViewUnderneath() override { return true; }
 	bool acceptCurrentOption() override;
+	void selectEncoderAction(int8_t offset) override;
 	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
 	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
@@ -77,6 +82,9 @@ public:
 	size_t type() const { return type_; }
 
 private:
+	/// The first option, before the categories: the type's init synth. Category c is option c + 1.
+	static constexpr int32_t kInitOption = 0;
+
 	size_t type_ = 0;
 	// The category last opened, to come back onto it
 	int32_t lastType_ = -1;

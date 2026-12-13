@@ -1454,13 +1454,9 @@ void LoadInstrumentPresetUI::pickerKeepInit(char const* folder, char const* stem
 	String newName;
 	if (stem != nullptr && *stem != 0) {
 		char name[32];
+		// Numbered from 1 (BRUNO106_1, BRUNO106_2...), the first number nothing on the card or in the song has
 		for (int32_t n = 1; n < 1000; n++) {
-			if (n == 1) {
-				snprintf(name, sizeof(name), "%s", stem);
-			}
-			else {
-				snprintf(name, sizeof(name), "%s %d", stem, (int)n);
-			}
+			snprintf(name, sizeof(name), "%s_%d", stem, (int)n);
 			if (synthNameFree(folder, name, synth)) {
 				newName.set(name);
 				break;

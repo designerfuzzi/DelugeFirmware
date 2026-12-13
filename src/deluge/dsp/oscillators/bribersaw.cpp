@@ -245,7 +245,8 @@ float Bribersaw::shiftRatio(int32_t shift) {
 	return pow2(3.f * s); // Three octaves, even in pitch across the knob
 }
 
-void Bribersaw::start(uint32_t retriggerPhase) {
+void Bribersaw::start(uint32_t retriggerPhase, bool cheap) {
+	cheap_ = cheap;
 	const bool random = (retriggerPhase == 0xFFFFFFFF);
 	for (uint32_t& phase : phase_) {
 		phase = random ? nextRandom() : retriggerPhase;
@@ -255,7 +256,7 @@ void Bribersaw::start(uint32_t retriggerPhase) {
 
 void Bribersaw::render(int32_t* out, int32_t* outR, int32_t numSamples, const Settings& settings, int32_t amplitude,
                        int32_t amplitudeIncrement, bool applyAmplitude) {
-	const int32_t numSaws = std::clamp<int32_t>(settings.density, 1, settings.cheap ? 3 : kMaxSaws);
+	const int32_t numSaws = std::clamp<int32_t>(settings.density, 1, cheap_ ? 3 : kMaxSaws);
 
 	// The work that hangs on DETUNE, DENSITY, SHIFT and WIDTH alone is kept from the last render, and only done again
 	// when one of them moves: renders can be a handful of samples, and this was costing about as much as the saws
@@ -291,7 +292,7 @@ void Bribersaw::render(int32_t* out, int32_t* outR, int32_t numSamples, const Se
 	if (shape < (1.f / 1024.f)) {
 		shape = 0.f;
 	}
-	const float ratio = settings.cheap ? 1.f : cacheRatio_;
+	const float ratio = cacheRatio_;
 	const bool shifting = ratio > 1.002f;
 	const bool stereo = (outR != nullptr) && applyAmplitude && settings.width > 0;
 

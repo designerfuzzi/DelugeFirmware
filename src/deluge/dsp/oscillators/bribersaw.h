@@ -57,11 +57,13 @@ public:
 		int32_t width;           ///< 0 to 50
 		int32_t subLevel;        ///< 0 (off) to 50
 		bool subSquare;          ///< The sub is a square (else a saw)
-		bool cheap;              ///< The CPU is dire: 3 saws at most, no SHIFT
 	};
 
-	/// Start a note: every saw at retriggerPhase, or (0xFFFFFFFF) each at its own random phase
-	void start(uint32_t retriggerPhase);
+	/// Start a note: every saw at retriggerPhase, or (0xFFFFFFFF) each at its own random phase. cheap (the CPU is dire
+	/// as the note starts): this note plays 3 saws at most, for its whole length. Decided once per note, never per
+	/// render: a sound that changed as the CPU load moved would flutter (it did, with SHIFT dropping out under load and
+	/// coming back an eighth of a second later). SHIFT always plays: it's the sound, not a quality setting.
+	void start(uint32_t retriggerPhase, bool cheap);
 
 	/// Render numSamples. With applyAmplitude, adds the saws at the stock SAW's level times the amplitude, which slides
 	/// by amplitudeIncrement each sample. Without (ring mod), writes them at a fixed level: about 2^29 for a full saw.
@@ -77,6 +79,7 @@ public:
 private:
 	uint32_t phase_[kMaxSaws];
 	uint32_t subPhase_;
+	bool cheap_ = false; ///< This note started with the CPU dire: 3 saws at most
 
 	// What render's setup last worked out, kept while DETUNE, DENSITY, SHIFT and WIDTH stay the same
 	int32_t cacheWaveIndex_ = 0;

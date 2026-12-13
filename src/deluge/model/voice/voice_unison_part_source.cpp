@@ -103,7 +103,7 @@ deluge::dsp::Bribersaw* VoiceUnisonPartSource::getBribersaw() {
 		} catch (deluge::exception e) {
 			return nullptr;
 		}
-		bribersaw->start(0xFFFFFFFF);
+		bribersaw->start(0xFFFFFFFF, false);
 		ownOsc = bribersaw;
 		ownOscKind = kOwnOscBribersaw;
 	}
@@ -220,7 +220,8 @@ bool VoiceUnisonPartSource::noteOn(Voice* voice, Source* source, VoiceSamplePlay
 		if (bribersaw == nullptr) {
 			return false;
 		}
-		bribersaw->start(oscRetriggerPhase);
+		// Thinner for its whole length if the CPU is dire now (never switched mid-note)
+		bribersaw->start(oscRetriggerPhase, AudioEngine::cpuDireness >= 7);
 	}
 	else if (synthMode != SynthMode::FM && source->oscType == OscType::CHIP) {
 		deluge::dsp::Chip* chip = getChip();

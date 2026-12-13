@@ -1577,7 +1577,6 @@ cantBeDoingOscSyncForFirstOsc:
 						    .width = 0, // Ring mod is mono
 						    .subLevel = source.bsSub,
 						    .subSquare = source.bsSubSquare,
-						    .cheap = AudioEngine::cpuDireness >= 7,
 						};
 						bribersaw->render(spareRenderingBuffer[s + 2], nullptr, numSamples, settings, 0, 0, false);
 						// Written at about 2^29 for a full saw: up to a stock saw's ring mod level
@@ -2991,7 +2990,6 @@ dontUseCache: {}
 			    .width = source.bsWidth,
 			    .subLevel = source.bsSub,
 			    .subSquare = source.bsSubSquare,
-			    .cheap = AudioEngine::cpuDireness >= 7,
 			};
 
 			if (!stereoBuffer) {
