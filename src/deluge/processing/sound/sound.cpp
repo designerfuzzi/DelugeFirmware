@@ -31,6 +31,7 @@
 #include "io/midi/midi_engine.h"
 #include "memory/fast_allocator.h"
 #include "memory/general_memory_allocator.h"
+#include "memory/make_after_render.h"
 #include "model/action/action.h"
 #include "model/action/action_logger.h"
 #include "model/clip/instrument_clip.h"
@@ -3269,8 +3270,14 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		        ? static_cast<ds::bruno106::Hpf>(std::min<uint8_t>(sources[0].drumPatch().get(ds::Patch::BRUNO_HPF), 3))
 		        : ds::bruno106::Hpf::FLAT;
 		if (hpf != ds::bruno106::Hpf::FLAT) {
-			if (EngineFxState* fx = engineFx_.getOrMake()) {
+			// Its state is made the first time it's needed, straight after this render (no allocator in the render):
+			// the first buffer after switching it on goes through flat
+			if (EngineFxState* fx = engineFx_.get()) {
 				fx->brunoHpf.process(sound_stereo, hpf);
+			}
+			else {
+				deluge::memory::requestMakeAfterRender(
+				    this, [](void* sound) { (void)static_cast<Sound*>(sound)->engineFx_.getOrMake(); });
 			}
 		}
 		else if (EngineFxState* fx = engineFx_.get()) {

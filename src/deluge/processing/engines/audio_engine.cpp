@@ -40,6 +40,7 @@
 #include "io/midi/midi_engine.h"
 #include "io/midi/midi_queue.h"
 #include "memory/general_memory_allocator.h"
+#include "memory/make_after_render.h"
 #include "model/drum/drum_gates.h"
 #include "model/instrument/kit.h"
 #include "model/mod_controllable/mod_controllable_audio.h"
@@ -988,6 +989,9 @@ bool calledFromScheduler = false;
 		cpu_meter::rendersToTimeVoices--;
 		cpu_meter::notePeak(renderEndTicks - renderStartTicks, numSamples);
 	}
+	// State the render asked for but couldn't allocate in it (BRUNO106's HPF): made now, before anything can delete
+	// its owner, and outside the render's timing
+	deluge::memory::makeRequestedAfterRender();
 
 	scheduleMidiGateOutISR(numSamples);
 
