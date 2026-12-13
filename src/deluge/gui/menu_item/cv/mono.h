@@ -41,6 +41,7 @@ public:
 	void writeCurrentValue() override {
 		InstrumentClip* clip = getCurrentInstrumentClip();
 		clip->monoMode = this->getValue();
+		clip->monoParked = false; // Set by hand, so nothing comes back by itself
 		if (clip->monoMode) {
 			// The 8 rows are the scale's steps from its root
 			clip->ensureMonoScaleMode(currentSong);

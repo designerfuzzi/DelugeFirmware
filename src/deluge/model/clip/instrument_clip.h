@@ -133,10 +133,19 @@ public:
 	static constexpr int32_t kMonoNumRows = 8;
 	static constexpr int32_t kMonoMaxOctave = 4;
 	bool monoMode = false;
+	/// A poly synth swapped in parked the mono line (mono off): the next mono synth, MIDI or CV brings it back
+	bool monoParked = false;
 	bool monoCustom = false;
 	uint8_t monoGatePercent = 100; // Each note sounds for this much of its length
 	std::array<int16_t, kMonoNumRows> monoCustomMillivolts{0, 167, 333, 417, 583, 750, 917, 1000}; // A major scale
 	bool isMono() const;
+	/// Whether this instrument plays a mono line: a 303, a synth set to MONO or LEGATO, or a MIDI or CV track
+	static bool instrumentPlaysMono(Instrument const* instrument);
+	/// Whether a note's velocity may become the instrument's default for new notes. On mono clips an accent never
+	/// does, so new steps come in plain whatever accented step was touched last.
+	bool takesVelocityAsDefault(int32_t velocity) const { return !isMono() || velocity < kMonoAccentVelocity; }
+	/// After a swap to another instrument: a line keeps the mono sequencer on a mono instrument and parks on a poly one
+	void keepMonoLineAfterSwap(bool wasMono, Song* song);
 	bool isMonoCV() const;
 	/// Synth and MIDI mono clips move a note by its octave in its note code. CV puts the octave in the voltage.
 	bool monoShiftsNoteCode() const;

@@ -141,6 +141,7 @@ void InstrumentClip::copyBasicsFrom(Clip const* otherClip) {
 	keyboardState = otherInstrumentClip->keyboardState;
 	sequenceDirectionMode = otherInstrumentClip->sequenceDirectionMode;
 	monoMode = otherInstrumentClip->monoMode;
+	monoParked = otherInstrumentClip->monoParked;
 	monoCustom = otherInstrumentClip->monoCustom;
 	monoGatePercent = otherInstrumentClip->monoGatePercent;
 	monoGridOctave = otherInstrumentClip->monoGridOctave;
@@ -1823,6 +1824,8 @@ Error InstrumentClip::changeInstrument(ModelStackWithTimelineCounter* modelStack
 
 	Instrument* oldInstrument = (Instrument*)output;
 	int32_t oldYScroll = yScroll;
+	// A mono line (a 303's included, which is mono without the flag) carries over to the next instrument
+	const bool wasMono = output->type != OutputType::KIT && isMono();
 
 	AudioEngine::routineWithClusterLoading();
 
@@ -2004,6 +2007,8 @@ probablyApplyBendRangeMain:
 	else if (instrumentRemovalInstruction == InstrumentRemoval::DELETE) {
 		modelStack->song->deleteOutputThatIsInMainList(oldInstrument);
 	}
+
+	keepMonoLineAfterSwap(wasMono, modelStack->song);
 
 	return Error::NONE;
 }
@@ -2504,6 +2509,9 @@ void InstrumentClip::writeDataToFile(Serializer& writer, Song* song) {
 	writer.writeAttribute("drumsZoomLevel", keyboardState.drums.zoom_level);
 	writer.writeAttribute("inKeyScrollOffset", keyboardState.inKey.scrollOffset);
 	writer.writeAttribute("inKeyRowInterval", keyboardState.inKey.rowInterval);
+	if (monoParked) {
+		writer.writeAttribute("monoParked", 1);
+	}
 	if (monoMode) {
 		writer.writeAttribute("monoMode", 1);
 		writer.writeAttribute("monoCustom", monoCustom);
@@ -2715,6 +2723,9 @@ someError:
 		// the rest of it (notes included) and every clip after it in the song (v1.2 to v1.22.2)
 		else if (!strcmp(tagName, "monoMode")) {
 			monoMode = reader.readTagOrAttributeValueInt() != 0;
+		}
+		else if (!strcmp(tagName, "monoParked")) {
+			monoParked = reader.readTagOrAttributeValueInt() != 0;
 		}
 		else if (!strcmp(tagName, "monoCustom")) {
 			monoCustom = reader.readTagOrAttributeValueInt() != 0;
@@ -3810,6 +3821,41 @@ bool InstrumentClip::isMono() const {
 	return monoMode
 	       && (output->type == OutputType::CV || output->type == OutputType::SYNTH
 	           || output->type == OutputType::MIDI_OUT);
+}
+
+bool InstrumentClip::instrumentPlaysMono(Instrument const* instrument) {
+	switch (instrument->type) {
+	case OutputType::MIDI_OUT:
+	case OutputType::CV:
+		return true;
+	case OutputType::SYNTH: {
+		auto const* synth = static_cast<SoundInstrument const*>(instrument);
+		return synth->isTb303() || synth->polyphonic == PolyphonyMode::MONO
+		       || synth->polyphonic == PolyphonyMode::LEGATO;
+	}
+	default:
+		return false;
+	}
+}
+
+void InstrumentClip::keepMonoLineAfterSwap(bool wasMono, Song* song) {
+	if (output->type == OutputType::KIT || (!wasMono && !monoParked) || !containsAnyNotes()) {
+		return;
+	}
+	if (instrumentPlaysMono(static_cast<Instrument*>(output))) {
+		monoMode = true;
+		monoParked = false;
+		if (!wasMono) {
+			// Back from parked: set up as the Mono Seq menu does
+			ensureMonoScaleMode(song);
+			yScroll = getMonoYScroll(song);
+		}
+	}
+	else {
+		// A poly synth: the line parks. Its octaves and slides stay in the notes for when it comes back.
+		monoMode = false;
+		monoParked = true;
+	}
 }
 
 bool InstrumentClip::isMonoCV() const {

@@ -40,6 +40,7 @@
 #include "model/sample/sample.h"
 #include "model/sample/sample_low_level_reader.h"
 #include "model/settings/runtime_feature_settings.h"
+#include "model/song/clip_iterators.h"
 #include "model/song/song.h"
 #include "model/timeline_counter.h"
 #include "model/voice/voice.h"
@@ -3786,6 +3787,22 @@ void Sound::setSynthMode(SynthMode value, Song* song) {
 	}
 	else if (synthMode != SynthMode::TB303 && oldSynthMode == SynthMode::TB303) {
 		setTb303Knobs(false);
+		// The 303 made its clips mono without their flag. A line keeps the mono sequencer on whatever engine comes
+		// next: no preset was chosen, so polyphony doesn't decide it here.
+		if (song != nullptr) {
+			for (Clip* clip : AllClips::everywhere(song)) {
+				if (clip->type != ClipType::INSTRUMENT || clip->output == nullptr
+				    || clip->output->type != OutputType::SYNTH
+				    || static_cast<Sound*>(static_cast<SoundInstrument*>(clip->output)) != this) {
+					continue;
+				}
+				auto* instrumentClip = static_cast<InstrumentClip*>(clip);
+				if (instrumentClip->containsAnyNotes()) {
+					instrumentClip->monoMode = true;
+					instrumentClip->monoParked = false;
+				}
+			}
+		}
 	}
 
 	// Change mod knob functions over. Switching *to* FM...

@@ -400,7 +400,15 @@ addNewNote:
 
 		Note* newNote = notes.getElement(i);
 
-		newNote->setVelocity(((Instrument*)((Clip*)modelStack->getTimelineCounter())->output)->defaultVelocity);
+		{
+			auto* clip = static_cast<InstrumentClip*>(modelStack->getTimelineCounter());
+			int32_t velocity = static_cast<Instrument*>(clip->output)->defaultVelocity;
+			// A new mono step is always plain: accents are put on by hand
+			if (clip->output->type != OutputType::KIT && clip->isMono()) {
+				velocity = std::min<int32_t>(velocity, InstrumentClip::kMonoAccentVelocity - 1);
+			}
+			newNote->setVelocity(velocity);
+		}
 		newNote->setLift(kDefaultLiftValue);
 
 		newNote->setProbability(getDefaultProbability());

@@ -3463,7 +3463,7 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 
 			// Or if not deleting...
 			else {
-				if (rootUI == this) {
+				if (rootUI == this && getCurrentInstrumentClip()->takesVelocityAsDefault(velocity)) {
 					instrument->defaultVelocity = velocity;
 				}
 			}
@@ -3654,7 +3654,7 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 	}
 
 	// update instrument default velocity value
-	if (velocityValue != 255) {
+	if (velocityValue != 255 && getCurrentInstrumentClip()->takesVelocityAsDefault(velocityValue)) {
 		getCurrentInstrument()->defaultVelocity = velocityValue;
 	}
 
