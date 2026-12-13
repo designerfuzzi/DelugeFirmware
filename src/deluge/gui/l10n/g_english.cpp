@@ -819,6 +819,7 @@ PLACE_SDRAM_DATA Language english{
         {STRING_FOR_END_POINT, "End-point"},
         {STRING_FOR_START_OFFSET, "Start offset"},
         {STRING_FOR_OFFSET_WRAP, "Offset wrap"},
+        {STRING_FOR_SLICES, "Slices"},
         {STRING_FOR_SPEED, "Speed"},
         {STRING_FOR_SPEED_SHORT, "SPD"},
         {STRING_FOR_INTERPOLATION, "Interpolation"},

@@ -74,6 +74,7 @@
 #include "model/mod_controllable/mod_controllable_audio.h"
 #include "model/model_stack.h"
 #include "model/note/note_row.h"
+#include "model/sample/sample.h"
 #include "model/settings/runtime_feature_settings.h"
 #include "model/song/song.h"
 #include "model/timeline_counter.h"
@@ -88,12 +89,14 @@
 #include "playback/mode/session.h"
 #include "processing/audio_output.h"
 #include "processing/engines/audio_engine.h"
+#include "processing/sample_slices.h"
 #include "processing/sound/sound.h"
 #include "processing/sound/sound_drum.h"
 #include "processing/sound/sound_instrument.h"
 #include "processing/stem_export/stem_export.h"
 #include "storage/file_item.h"
 #include "storage/flash_storage.h"
+#include "storage/multi_range/multisample_range.h"
 #include "storage/storage_manager.h"
 
 namespace params = deluge::modulation::params;
@@ -919,6 +922,11 @@ void View::modEncoderAction_existentParam(int32_t whichModEncoder, int32_t offse
 		return;
 	}
 
+	// AUTOSLICE: on a sliced sample, the start offset knob steps through the slices, one per click
+	if (sliceKnobTurned(whichModEncoder, offset, modelStackWithParam)) {
+		return;
+	}
+
 	char modelStackTempMemory[MODEL_STACK_MAX_SIZE];
 	copyModelStack(modelStackTempMemory, modelStackWithParam, sizeof(ModelStackWithThreeMainThings));
 	ModelStackWithThreeMainThings* tempModelStack = (ModelStackWithThreeMainThings*)modelStackTempMemory;
@@ -1022,6 +1030,143 @@ void View::modEncoderAction_existentParam(int32_t whichModEncoder, int32_t offse
 	if ((getCurrentUI() == &soundEditor) && (getRootUI() == &automationView)) {
 		automationView.possiblyRefreshAutomationEditorGrid(getCurrentClip(), kind, modelStackWithParam->paramId);
 	}
+}
+
+// AUTOSLICE: the gold knobs on a sliced sample row. Custom 2 (osc 1's start offset) moves one slice per click,
+// Custom 3 moves the start of a slice, Custom 1 (pitch) moves a semitone per click. Holding a step locks that step's
+// slice / pitch (the usual note-held automation); a start move belongs to the slice, so every step on it hears it.
+// A held step or audition pad sounds the change straight away.
+bool View::sliceKnobTurned(int32_t whichModEncoder, int32_t offset, ModelStackWithAutoParam* modelStackWithParam) {
+	if (offset == 0) {
+		return false;
+	}
+	params::Kind kind = modelStackWithParam->paramCollection->getParamKind();
+	int32_t paramId = modelStackWithParam->paramId;
+	// Only a Sound's own params (not a kit's AFFECT ENTIRE ones)
+	if (kind != params::Kind::PATCHED && kind != params::Kind::UNPATCHED_SOUND && kind != params::Kind::PATCH_CABLE) {
+		return false;
+	}
+	Sound* sound = static_cast<Sound*>(static_cast<ModControllableAudio*>(modelStackWithParam->modControllable));
+	const Source& source = sound->sources[0];
+	if (sound->getSynthMode() == SynthMode::FM || source.oscType != OscType::SAMPLE || !source.isSliced()) {
+		return false;
+	}
+
+	enum class Knob : uint8_t { SLICE, START, PITCH };
+	Knob knob;
+	uint8_t* knobMode = sound->getModKnobMode();
+	if (kind == params::Kind::PATCHED && paramId == params::LOCAL_OSC_A_START_OFFSET) {
+		knob = Knob::SLICE;
+	}
+	else if (knobMode != nullptr && *knobMode == 7 && whichModEncoder == 0) {
+		knob = Knob::START; // Custom 3, whatever it's mapped to
+	}
+	else if (kind == params::Kind::PATCHED && paramId == params::LOCAL_PITCH_ADJUST) {
+		knob = Knob::PITCH;
+	}
+	else {
+		return false;
+	}
+	int32_t n = source.sliceCount;
+
+	// The slice under the held step (or the row's slice with nothing held)
+	int32_t slice;
+	if (knob == Knob::SLICE) {
+		int32_t value = modelStackWithParam->autoParam->getValuePossiblyAtPos(modPos, modelStackWithParam);
+		slice = deluge::slices::sliceFromPreset(value, n);
+	}
+	else {
+		char tempMemory[MODEL_STACK_MAX_SIZE];
+		copyModelStack(tempMemory, modelStackWithParam, sizeof(ModelStackWithThreeMainThings));
+		ModelStackWithAutoParam* startStack = reinterpret_cast<ModelStackWithThreeMainThings*>(tempMemory)
+		                                          ->getPatchedAutoParamFromId(params::LOCAL_OSC_A_START_OFFSET);
+		int32_t value = (startStack != nullptr && startStack->autoParam != nullptr)
+		                    ? startStack->autoParam->getValuePossiblyAtPos(modPos, startStack)
+		                    : 0;
+		slice = deluge::slices::sliceFromPreset(value, n);
+	}
+
+	char buffer[24];
+	bool oled = display->haveOLED();
+
+	if (knob == Knob::SLICE) {
+		int32_t newSlice = std::clamp<int32_t>(slice + offset, 0, n - 1);
+		if (newSlice != slice) {
+			modelStackWithParam->autoParam->setValuePossiblyForRegion(deluge::slices::presetForSlice(newSlice, n),
+			                                                          modelStackWithParam, modPos, modLength);
+			setKnobIndicatorLevel(whichModEncoder);
+		}
+		slice = newSlice;
+		snprintf(buffer, sizeof(buffer), oled ? "Slice %d/%d" : "S%2d", static_cast<int>(slice + 1),
+		         static_cast<int>(n));
+	}
+	else if (knob == Knob::PITCH) {
+		// One click = one semitone (an octave is 2^29 in the preset value), +-2 octaves
+		constexpr int32_t kSemitone = (1 << 29) / 12;
+		int32_t value = modelStackWithParam->autoParam->getValuePossiblyAtPos(modPos, modelStackWithParam);
+		int32_t semitones =
+		    (value >= 0) ? (value + kSemitone / 2) / kSemitone : -((-value + kSemitone / 2) / kSemitone);
+		int32_t newSemitones = std::clamp<int32_t>(semitones + offset, -24, 24);
+		modelStackWithParam->autoParam->setValuePossiblyForRegion(newSemitones * kSemitone, modelStackWithParam, modPos,
+		                                                          modLength);
+		setKnobIndicatorLevel(whichModEncoder);
+		if (newSemitones == 0) {
+			snprintf(buffer, sizeof(buffer), oled ? "Pitch 0" : "0");
+		}
+		else {
+			snprintf(buffer, sizeof(buffer), oled ? "Pitch %+d" : "%+d", static_cast<int>(newSemitones));
+		}
+	}
+	else {
+		// Custom 3: move this slice's start. 1 ms a click turned slowly, 5 ms turned briskly, 20 ms spun fast
+		auto* range = static_cast<MultisampleRange*>(sound->sources[0].ranges.getElement(0));
+		if (range == nullptr || range->sampleHolder.audioFile == nullptr) {
+			return true;
+		}
+		SampleHolderForVoice& holder = range->sampleHolder;
+		auto* sample = static_cast<Sample*>(holder.audioFile);
+		int32_t samplesPerMs = std::max<int32_t>(1, static_cast<int32_t>(sample->sampleRate / 1000));
+		static uint32_t lastTurnTime = 0;
+		uint32_t now = AudioEngine::audioSampleTimer;
+		uint32_t sinceLast = now - lastTurnTime;
+		int32_t msPerClick = (sinceLast < kSampleRate / 40) ? 20 : (sinceLast < kSampleRate / 16) ? 5 : 1;
+		lastTurnTime = now;
+
+		int32_t move = holder.getSliceStartMove(slice);
+		int32_t moveMs =
+		    (move >= 0) ? (move + samplesPerMs / 2) / samplesPerMs : -((-move + samplesPerMs / 2) / samplesPerMs);
+		moveMs += offset * msPerClick;
+		int32_t kept = holder.setSliceStartMove(slice, moveMs * samplesPerMs);
+		holder.reclaimSliceClusters(sound->sources[0].sampleControls.isCurrentlyReversed());
+		int32_t keptMs =
+		    (kept >= 0) ? (kept + samplesPerMs / 2) / samplesPerMs : -((-kept + samplesPerMs / 2) / samplesPerMs);
+		if (oled) {
+			snprintf(buffer, sizeof(buffer), keptMs == 0 ? "Slice %d: 0ms" : "Slice %d: %+dms",
+			         static_cast<int>(slice + 1), static_cast<int>(keptMs));
+		}
+		else if (keptMs > -1000 && keptMs < 1000) {
+			snprintf(buffer, sizeof(buffer), keptMs == 0 ? "0" : "%+d", static_cast<int>(keptMs));
+		}
+		else {
+			// Seconds past 999 ms: "+1.25", "-12.5" (the dot shares a digit on 7SEG)
+			char sign = keptMs < 0 ? '-' : '+';
+			int32_t absMs = std::abs(keptMs);
+			if (absMs < 10000) {
+				snprintf(buffer, sizeof(buffer), "%c%d.%02d", sign, static_cast<int>(absMs / 1000),
+				         static_cast<int>((absMs % 1000) / 10));
+			}
+			else {
+				snprintf(buffer, sizeof(buffer), "%c%d.%d", sign, static_cast<int>(std::min<int32_t>(absMs / 1000, 99)),
+				         static_cast<int>((absMs % 1000) / 100));
+			}
+		}
+	}
+	display->displayPopup(buffer);
+
+	if (getRootUI() == &instrumentClipView || getRootUI() == &automationView) {
+		instrumentClipView.retriggerSliceAudition(sound, slice);
+	}
+	return true;
 }
 
 int32_t View::calculateKnobPosForModEncoderTurn(params::Kind kind, int32_t knobPos, int32_t offset) {

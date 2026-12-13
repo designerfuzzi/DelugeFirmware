@@ -1263,6 +1263,12 @@ void SoundEditor::updatePadLightsFor(MenuItem* currentItem) {
 				goto stopThat;
 			}
 
+			// AUTOSLICE: SLICES is the second layer of osc 1's pulse width pad
+			if (currentItem == &sample0SlicesMenu) {
+				setupShortcutBlink(2, 3, 0, 0b00000011 /* yellow */);
+				goto stopThat;
+			}
+
 			// First, see if there's a shortcut for the actual MenuItem we're currently on
 			if (int32_t x, y; tb303ShortcutFor(currentItem, &x, &y)) {
 				setupShortcutBlink(x, y, 0);
@@ -1880,6 +1886,11 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 					        || (shortcutSound() != nullptr && shortcutSound()->isChopSelected()))) {
 						item = secondLayerItem;
 					}
+				}
+				// AUTOSLICE: on a sample, osc 1's pulse width pad opens the start offset; pressed again, SLICES
+				if (secondLayerShortcutsToggled && item == paramShortcutsForSounds[2][3] && shortcutSound() != nullptr
+				    && shortcutSound()->sources[0].oscType == OscType::SAMPLE) {
+					item = &sample0SlicesMenu;
 				}
 			}
 		}
