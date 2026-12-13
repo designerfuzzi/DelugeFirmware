@@ -6558,6 +6558,8 @@ void HIDSysex::requestOLEDDisplay(MIDICable& cable, uint8_t* data, int32_t len) 
 	else if (data[2] == 2 || data[2] == 3) {
 		// bool force = (data[4] == 3);
 		bool force = (data[2] == 3);
+		// Glass back on the 7SEG view (or an older page): stop its OLED view
+		deluge::hid::display::shadow_oled::stop();
 		midiDisplayCable = &cable;
 		// two seconds
 		midiDisplayUntil = AudioEngine::audioSampleTimer + 2 * kSampleRate;
@@ -6576,6 +6578,30 @@ void HIDSysex::requestOLEDDisplay(MIDICable& cable, uint8_t* data, int32_t len) 
 			send7SegData(cable);
 		}
 	}
+	// Bribes: Glass's OLED view without swapping. On a 7SEG unit the 7SEG keeps running and a shadow OLED render is
+	// mirrored; on an OLED unit this is the normal OLED mirror. Sent as the keepalive while the view is open.
+	else if (data[2] == 5) {
+		const bool wasActive = deluge::hid::display::shadow_oled::active();
+		deluge::hid::display::shadow_oled::keepAlive();
+		midiDisplayCable = &cable;
+		midiDisplayUntil = AudioEngine::audioSampleTimer + 2 * kSampleRate;
+		const bool oledView = display->haveOLED() || deluge::hid::display::shadow_oled::active();
+		if (oledView) {
+			if (oledDeltaImage == nullptr) {
+				oledDeltaImage = (uint8_t*)GeneralMemoryAllocator::get().allocMaxSpeed(
+				    sizeof(uint8_t[OLED_MAIN_HEIGHT_PIXELS >> 3][OLED_MAIN_WIDTH_PIXELS]));
+			}
+			if (!wasActive) {
+				oledDeltaForce = true;
+			}
+		}
+		if (!oledView || display->haveOLED()) {
+			sendDisplayIfChanged();
+		}
+		else if (!wasActive) {
+			renderUIsForOled(); // first frame of the view straight away
+		}
+	}
 	// else if (data[4] == 4) { // SWAP
 	else if (data[2] == 4) { // SWAP
 		deluge::hid::display::swapDisplayType();
@@ -6587,8 +6613,12 @@ void HIDSysex::sendDisplayIfChanged() {
 	// NB: timer is only used for throttling, under good conditions sending
 	// is driven by the display subsystem only
 	uiTimerManager.unsetTimer(TimerName::SYSEX_DISPLAY);
-	// Every redraw passes through here, so this is where the companion screen hears about changes
-	sendStateIfChanged();
+	const bool shadowRender = deluge::hid::display::shadow_oled::inRender();
+	// Every redraw passes through here, so this is where the companion screen hears about changes. Not from inside
+	// a Glass OLED view render: there `display` is the shadow, and the state comes from the 7SEG's own redraws.
+	if (!shadowRender) {
+		sendStateIfChanged();
+	}
 	if (midiDisplayCable == nullptr || AudioEngine::audioSampleTimer > midiDisplayUntil) {
 		return;
 	}
@@ -6599,10 +6629,12 @@ void HIDSysex::sendDisplayIfChanged() {
 		return;
 	}
 
-	if (display->haveOLED()) {
+	const bool shadowView = shadowRender || deluge::hid::display::shadow_oled::active();
+	if ((display->haveOLED() || shadowView) && oledDeltaImage != nullptr
+	    && deluge::hid::display::OLED::oledCurrentImage != nullptr) {
 		sendOLEDDataDelta(*midiDisplayCable, false);
 	}
-	if (display->have7SEG()) {
+	if (display->have7SEG() && !shadowView) {
 		send7SegData(*midiDisplayCable);
 	}
 }

@@ -773,6 +773,7 @@ void SevenSegment::render() {
 	else {
 		PIC::update7SEG(segments);
 	}
+	shadow_oled::markDirty();
 	HIDSysex::sendDisplayIfChanged();
 
 	if (layer->fixedDot != 255) {

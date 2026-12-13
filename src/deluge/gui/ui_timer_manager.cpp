@@ -249,6 +249,11 @@ void UITimerManager::routine() {
 					if (display->haveOLED()) {
 						deluge::hid::display::OLED::scrollingAndBlinkingTimerEvent();
 					}
+					else if (deluge::hid::display::shadow_oled::active()) {
+						// Glass's OLED view: scroll long names and blink on the mirror too
+						deluge::hid::display::shadow_oled::runAs(
+						    [] { deluge::hid::display::OLED::scrollingAndBlinkingTimerEvent(); });
+					}
 					break;
 
 				case TimerName::SCREENSAVER:

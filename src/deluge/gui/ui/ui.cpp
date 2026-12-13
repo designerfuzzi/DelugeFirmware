@@ -368,22 +368,32 @@ void doAnyPendingGridRendering() {
 	}
 }
 
+static void renderOLEDStack() {
+	int32_t u = numUIsOpen - 1;
+	while ((u > 0) && uiNavigationHierarchy[u]->oledShowsUIUnderneath) {
+		u--;
+	}
+
+	OLED::clearMainImage();
+	u = std::max(u, 0L);
+	for (; u < numUIsOpen; u++) {
+		OLED::stopScrollingAnimation();
+		uiNavigationHierarchy[u]->renderOLED(deluge::hid::display::OLED::main);
+	}
+
+	// Don't need to mark dirty because clearMainImage has already done that for us
+}
+
 void doAnyPendingOLEDRendering() {
+	// Glass's OLED view on a 7SEG unit: render the OLED canvas for the mirror, the 7SEG carries on untouched
+	if (deluge::hid::display::shadow_oled::active()) {
+		deluge::hid::display::shadow_oled::routine(doesOLEDNeedRendering, renderOLEDStack);
+		doesOLEDNeedRendering = false;
+		return;
+	}
+
 	if (doesOLEDNeedRendering) {
-		int32_t u = numUIsOpen - 1;
-		while ((u > 0) && uiNavigationHierarchy[u]->oledShowsUIUnderneath) {
-			u--;
-		}
-
-		OLED::clearMainImage();
-		u = std::max(u, 0L);
-		for (; u < numUIsOpen; u++) {
-			OLED::stopScrollingAnimation();
-			uiNavigationHierarchy[u]->renderOLED(deluge::hid::display::OLED::main);
-		}
-
-		// Don't need to mark dirty because clearMainImage has already done that for us
-
+		renderOLEDStack();
 		doesOLEDNeedRendering = false;
 	}
 

@@ -680,6 +680,25 @@ void OLED::drawPermanentPopupLookingText(char const* text) {
 void OLED::popupText(char const* text, bool persistent, PopupType type) {
 	HIDSysex::companionNoteOledPopup(text);
 
+	drawPopupKeepTimer(text, type);
+
+	if (!persistent) {
+		uiTimerManager.setTimer(TimerName::DISPLAY, 800);
+	}
+
+	// Or if persistent, make sure no previously set-up timeout occurs.
+	else {
+		uiTimerManager.unsetTimer(TimerName::DISPLAY);
+	}
+}
+
+void OLED::clearPopupKeepTimer() {
+	oledPopupWidth = 0;
+	popupType = PopupType::NONE;
+	markChanged();
+}
+
+void OLED::drawPopupKeepTimer(char const* text, PopupType type) {
 	TextLineBreakdown textLineBreakdown;
 	textLineBreakdown.maxCharsPerLine = 19;
 
@@ -709,14 +728,6 @@ void OLED::popupText(char const* text, bool persistent, PopupType type) {
 	}
 
 	markChanged();
-	if (!persistent) {
-		uiTimerManager.setTimer(TimerName::DISPLAY, 800);
-	}
-
-	// Or if persistent, make sure no previously set-up timeout occurs.
-	else {
-		uiTimerManager.unsetTimer(TimerName::DISPLAY);
-	}
 }
 
 // Draws a cyclic animation while the Deluge is working on a loading or saving operation

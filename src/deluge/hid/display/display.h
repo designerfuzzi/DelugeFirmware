@@ -140,6 +140,26 @@ void swapDisplayType();
 void wait_for_select_encoder_press();
 // physical screen is oled
 extern bool have_oled_screen;
+
+/// Glass's OLED view on a 7SEG Deluge. The hardware 7SEG stays the real display; a second OLED object renders the
+/// same UIs into the OLED canvas for the SysEx mirror only, swapped in for the length of one render. Nothing here
+/// ever touches the hardware display.
+namespace shadow_oled {
+/// True while Glass has asked for the OLED view (display sub-mode 05) in the last two seconds
+bool active();
+/// Display sub-mode 05: start or keep the OLED view. No effect on OLED hardware or when the display is swapped.
+void keepAlive();
+/// Display sub-mode 02/03: back to the 7SEG mirror
+void stop();
+/// True inside a shadow render, where `display` is the shadow OLED
+bool inRender();
+/// Something on the 7SEG or pads changed: render the OLED view soon
+void markDirty();
+/// Run `fn` with `display` = the shadow OLED and English text, then put the hardware display back
+void runAs(void (*fn)());
+/// From the UI loop: render if dirty, requested or due (10 Hz), at most every 25 ms
+void routine(bool requested, void (*renderBody)());
+} // namespace shadow_oled
 } // namespace deluge::hid::display
 
 extern "C" void consoleTextIfAllBootedUp(char const* text);

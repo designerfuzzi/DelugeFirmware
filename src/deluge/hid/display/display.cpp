@@ -5,6 +5,7 @@
 #include "hid/button.h"
 #include "hid/display/oled.h"
 #include "hid/display/seven_segment.h"
+#include "processing/engines/audio_engine.h"
 
 extern "C" {
 #include "RZA1/uart/sio_char.h"
@@ -145,6 +146,132 @@ void swapDisplayType() {
 	// emulated display toggles are visible consistently regardless of active UI.
 	doAnyPendingUIRendering();
 }
+
+namespace shadow_oled {
+namespace {
+OLED* shadow = nullptr;
+bool on = false;
+bool dirty = true;
+bool rendering = false;
+uint32_t until = 0;
+uint32_t lastRender = 0;
+bool popupShown = false;
+
+// Only a real 7SEG unit showing its own 7SEG. On OLED hardware (even emulating a 7SEG) the OLED canvas is the
+// panel's, and while the display is swapped the real OLED object already renders.
+bool possible() {
+	return !have_oled_screen && ::display != nullptr && ::display->have7SEG();
+}
+
+// The 7SEG's popup, in English, on the OLED view; none when the 7SEG has none
+void syncPopup(SevenSegment* hw) {
+	int16_t index = -1;
+	std::string_view text = hw->companionPopupText(index);
+	if (text.empty()) {
+		if (popupShown) {
+			OLED::clearPopupKeepTimer();
+			popupShown = false;
+		}
+		return;
+	}
+	if (index >= 0) {
+		std::string_view english = l10n::getView(l10n::built_in::english, static_cast<l10n::String>(index));
+		if (!english.empty()) {
+			text = english;
+		}
+	}
+	char buffer[64];
+	size_t n = std::min(text.size(), sizeof(buffer) - 1);
+	memcpy(buffer, text.data(), n);
+	buffer[n] = '\0';
+	OLED::drawPopupKeepTimer(buffer);
+	popupShown = true;
+}
+} // namespace
+
+bool active() {
+	if (!on) {
+		return false;
+	}
+	if (static_cast<int32_t>(AudioEngine::audioSampleTimer - until) > 0 || !possible()) {
+		on = false;
+		return false;
+	}
+	return true;
+}
+
+void keepAlive() {
+	if (!possible()) {
+		return;
+	}
+	if (shadow == nullptr) {
+		// The OLED constructor moves the text language to English: keep the 7SEG's
+		auto const* language = l10n::chosenLanguage;
+		shadow = new OLED;
+		l10n::chosenLanguage = language;
+		if (shadow == nullptr) {
+			return;
+		}
+	}
+	if (!on) {
+		dirty = true;
+		popupShown = false;
+	}
+	on = true;
+	until = AudioEngine::audioSampleTimer + 2 * kSampleRate;
+}
+
+void stop() {
+	on = false;
+}
+
+bool inRender() {
+	return rendering;
+}
+
+void markDirty() {
+	dirty = true;
+}
+
+void runAs(void (*fn)()) {
+	if (shadow == nullptr || rendering) {
+		return;
+	}
+	Display* hw = ::display;
+	auto const* language = l10n::chosenLanguage;
+	::display = shadow;
+	l10n::chosenLanguage = &l10n::built_in::english;
+	rendering = true;
+	fn();
+	rendering = false;
+	::display = hw;
+	l10n::chosenLanguage = language;
+}
+
+void routine(bool requested, void (*renderBody)()) {
+	const uint32_t now = AudioEngine::audioSampleTimer;
+	const uint32_t since = now - lastRender;
+	if (!(dirty || requested || since >= kSampleRate / 10)) {
+		return;
+	}
+	if (since < kSampleRate / 40) {
+		dirty = true; // too soon: the next pass picks it up
+		return;
+	}
+	dirty = false;
+	lastRender = now;
+	static SevenSegment* hw;
+	static void (*body)();
+	hw = static_cast<SevenSegment*>(::display);
+	body = renderBody;
+	runAs([] {
+		body();
+		syncPopup(hw);
+		OLED::markChanged();
+		OLED::sendMainImage();
+	});
+}
+} // namespace shadow_oled
 
 } // namespace deluge::hid::display
 

@@ -66,6 +66,9 @@ public:
 	static void setupPopup(PopupType type, int32_t width, int32_t height, std::optional<int32_t> startX = std::nullopt,
 	                       std::optional<int32_t> startY = std::nullopt);
 	static void removePopup();
+	/// Draw / clear a popup without touching TimerName::DISPLAY, which the 7SEG's popups also use (Glass OLED view)
+	static void drawPopupKeepTimer(char const* text, PopupType type = PopupType::GENERAL);
+	static void clearPopupKeepTimer();
 	static void popupText(char const* text, bool persistent = false, PopupType type = PopupType::GENERAL);
 	static bool isPopupPresent();
 	static bool isPopupPresentOfType(PopupType type = PopupType::GENERAL);
