@@ -2434,6 +2434,8 @@ enum class DKind : uint8_t {
 	// CHIP
 	CHIP_SETTING, ///< A CHIP osc's own setting (param: osc * 4 + 0 MODEL, 1 MACRO, 2 SPEED, 3 VOL STEPS), as its option
 	CHIP_OSC2,    ///< Osc 2 a CHIP (1) or a plain square (0)
+	// BRASH101
+	DELAY_TIME, ///< The delay's rate (GLOBAL_DELAY_RATE) turned over: up is a longer time, 0 to 50
 };
 struct DrumPanelControl {
 	DKind kind;
@@ -2457,7 +2459,7 @@ constexpr int32_t kNumRingmodPanel = 33;
 constexpr int32_t kNumBroogPanel = 40;
 constexpr int32_t kNumBribersawPanel = 39;
 constexpr int32_t kNumChipPanel = 39;
-constexpr int32_t kNumBrash101Panel = 36;
+constexpr int32_t kNumBrash101Panel = 37;
 constexpr int32_t kMaxDrumPanel = 40;
 /// The last table built panel kind (BRASH101). Glass moves and touches for kinds past it are dropped: raise it with
 /// every new panel kind
@@ -2939,6 +2941,7 @@ constexpr DrumPanelControl kBrash101Panel[kNumBrash101Panel] = {
     {DKind::STANDARD, P::GLOBAL_DELAY_FEEDBACK},                                       // 33 delay
     {DKind::STANDARD, P::GLOBAL_REVERB_AMOUNT},                                        // 34 reverb
     {DKind::UNPATCHED, P::UNPATCHED_DELAY_FEEDBACK},                                   // 35 delay feedback
+    {DKind::DELAY_TIME},                                                               // 36 delay time
 };
 /// KEYBOARD CONTROL's switches as tracking (CA-72's KEYBOARD_CONTROL: 1, 2, both), and back
 constexpr float kBroogKbdShares[4] = {0.f, 0.3276f, 0.6486f, 0.9555f};
@@ -3202,6 +3205,9 @@ int32_t readControl(Sound* sound, ParamManagerForTimeline* params, const DrumPan
 			break;
 		case DKind::STANDARD:
 			pos = panelFromStandard(patched->getValue(c.param));
+			break;
+		case DKind::DELAY_TIME:
+			pos = kPanelMax - panelFromStandard(patched->getValue(P::GLOBAL_DELAY_RATE));
 			break;
 		case DKind::UNPATCHED:
 			if (c.param == P::UNPATCHED_COMPRESSOR_THRESHOLD) {
@@ -3594,6 +3600,9 @@ void applyControl(ModelStackWithThreeMainThings* modelStack, Sound* sound, Param
 	}
 	case DKind::STANDARD:
 		setPatched(modelStack, c.param, standardFromPanel(pos));
+		break;
+	case DKind::DELAY_TIME:
+		setPatched(modelStack, P::GLOBAL_DELAY_RATE, standardFromPanel(kPanelMax - pos));
 		break;
 	case DKind::UNPATCHED:
 		setUnpatched(modelStack, c.param,
@@ -6870,6 +6879,8 @@ int32_t panelControlParam(Sound* sound, uint8_t kind, int32_t id, int32_t& slot)
 	case DKind::BS_HALF:
 	case DKind::STANDARD:
 		return c.param;
+	case DKind::DELAY_TIME:
+		return P::GLOBAL_DELAY_RATE;
 	case DKind::UNPATCHED:
 		return P::UNPATCHED_START + c.param;
 	case DKind::TRANSPOSE:
