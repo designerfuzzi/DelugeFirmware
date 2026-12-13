@@ -52,12 +52,14 @@ struct SynthInstrument {
 	/// CHIP: a subtractive synth on the CHIP osc (the old sound chips). An empty folder gives a blank synth with osc 1
 	/// a CHIP.
 	bool chip = false;
+	/// BRASH101 (the SH-101 style voice in SYNTH MODE). As BROPHET: its presets are the way in.
+	bool brash101 = false;
 };
 
 // BROPHET goes after DX7, and BRUNO106 after BROPHET, so the types saved before them (Defaults > Synth instrument) keep
 // their numbers. DX7 only shows
 // with its setting on, so it usually comes straight after BRINGS.
-inline constexpr std::array<SynthInstrument, 13> kSynthInstruments{{
+inline constexpr std::array<SynthInstrument, 14> kSynthInstruments{{
     {l10n::String::STRING_FOR_SYNTH_TYPE_SUBT, "SYNTHS/SUBT", SynthMode::SUBTRACTIVE, false, false, false, false,
      false},
     {l10n::String::STRING_FOR_SYNTH_TYPE_FM, "SYNTHS/FM", SynthMode::FM, false, false, false, false, false},
@@ -82,6 +84,9 @@ inline constexpr std::array<SynthInstrument, 13> kSynthInstruments{{
     // CHIP: after BRIBERSAW, so the types saved before it keep their numbers
     {l10n::String::STRING_FOR_SYNTH_TYPE_CHIP, "SYNTHS/CHIP", SynthMode::SUBTRACTIVE, false, false, false, false, false,
      false, false, false, true},
+    // BRASH101: after CHIP, so the types saved before it keep their numbers
+    {l10n::String::STRING_FOR_SYNTH_TYPE_BRASH101, "SYNTHS/BRASH101", SynthMode::SUBTRACTIVE, false, false, false,
+     false, false, false, false, false, false, true},
     {l10n::String::STRING_FOR_SYNTH_TYPE_INIT, "SYNTHS", SynthMode::SUBTRACTIVE, false, false, false, false, true},
 }};
 

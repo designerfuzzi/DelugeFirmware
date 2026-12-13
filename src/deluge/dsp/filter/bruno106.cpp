@@ -33,7 +33,11 @@ float brunoAtan(float x) {
 } // namespace
 
 q31_t Bruno106Filter::setConfig(q31_t frequency, q31_t resonance, FilterMode mode, q31_t morph, q31_t filterGain) {
-	(void)mode;
+	const bool sh101 = mode == FilterMode::BRASH101;
+	if (sh101 != sh101_) {
+		sh101_ = sh101;
+		cached_ = false;
+	}
 	// The thermal noise follows the state every buffer. The rest is worked out only for what moved: an envelope
 	// sweeping the cutoff skips the resonance and drive maths, and a held note skips it all.
 	fixed_.noise = bruno106::noiseFor(l); // the left channel stands for both
@@ -51,15 +55,17 @@ q31_t Bruno106Filter::setConfig(q31_t frequency, q31_t resonance, FilterMode mod
 
 	if (resMoved) {
 		// The resonance knob, 0 to 1 (the ladders' 0 to 2^29), as KR-106's slider
-		res_ = bruno106::resCache(std::clamp(static_cast<float>(resonance) * (1.f / 536870912.f), 0.f, 1.f));
+		const float r = std::clamp(static_cast<float>(resonance) * (1.f / 536870912.f), 0.f, 1.f);
+		res_ = sh101_ ? bruno106::resCache101(r) : bruno106::resCache(r);
 	}
 	// The Deluge's cutoff as tan(pi fc / fs), 1 = 2^28, as its ladders take it: KR-106's g. Its frq is fc over Nyquist.
 	const float g =
 	    std::max(static_cast<float>(instantTan(lshiftAndSaturate<5>(frequency))) * (1.f / 268435456.f), 0.f);
 	const float frq = brunoAtan(g) * (2.f / 3.14159265f);
 	const float noise = fixed_.noise;
-	g1Target_ = bruno106::freqCoefs(frq, g, res_, fixed_, invDenTarget_);
+	g1Target_ = bruno106::freqCoefs(frq, g, res_, fixed_, invDenTarget_, sh101_);
 	fixed_.noise = noise;
+	makeup_ = sh101_ ? bruno106::makeup101(fixed_.k) : 1.f;
 	if (!primed_) {
 		g1_ = g1Target_;
 		invDen_ = invDenTarget_;
@@ -102,7 +108,7 @@ void Bruno106Filter::doFilter(q31_t* startSample, q31_t* endSample, int32_t samp
 	const int32_t n = static_cast<int32_t>((endSample - startSample + sampleIncrement - 1) / sampleIncrement);
 	const Ramp rp = rampFor(n);
 	const bruno106::Fixed f = fixed_;
-	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain;
+	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain * makeup_;
 	const int32_t run = runLength(rp, n);
 	bruno106::State st = l;
 	st.s0 += 1e-20f;
@@ -124,7 +130,7 @@ void Bruno106Filter::doFilterStereo(q31_t* startSample, q31_t* endSample) {
 	const int32_t n = static_cast<int32_t>((endSample - startSample) >> 1);
 	const Ramp rp = rampFor(n);
 	const bruno106::Fixed f = fixed_;
-	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain;
+	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain * makeup_;
 	const int32_t run = runLength(rp, n);
 	bruno106::State sl = l;
 	bruno106::State sr = r;
@@ -152,7 +158,7 @@ void Bruno106Filter::doFilterFeedback(q31_t* startSample, q31_t* endSample, int3
 	const int32_t n = static_cast<int32_t>((endSample - startSample + sampleIncrement - 1) / sampleIncrement);
 	const Ramp rp = rampFor(n);
 	const bruno106::Fixed f = fixed_;
-	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain;
+	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain * makeup_;
 	const int32_t run = runLength(rp, n);
 	bruno106::State st = l;
 	st.s0 += 1e-20f;
@@ -179,7 +185,7 @@ void Bruno106Filter::doFilterStereoFeedback(q31_t* startSample, q31_t* endSample
 	const int32_t n = static_cast<int32_t>((endSample - startSample) >> 1);
 	const Ramp rp = rampFor(n);
 	const bruno106::Fixed f = fixed_;
-	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain;
+	const float inGain = inGain_, outGain = outGain_ * bruno106::kOutGain * makeup_;
 	const int32_t run = runLength(rp, n);
 	bruno106::State sl = l;
 	bruno106::State sr = r;

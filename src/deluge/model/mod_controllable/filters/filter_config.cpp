@@ -12,6 +12,7 @@ EnumStringMap<FilterMode, kNumFilterModes> filterMap({{{FilterMode::TRANSISTOR_1
                                                        {FilterMode::BRUNO106, "Bruno106"},
                                                        {FilterMode::BROOG, "Broog"},
                                                        {FilterMode::CHIP, "Chip"},
+                                                       {FilterMode::BRASH101, "Brash101"},
                                                        {FilterMode::SVF_BAND, "SVF_Band"},
                                                        {FilterMode::SVF_NOTCH, "SVF_Notch"},
                                                        {FilterMode::HPLADDER, "HPLadder"},

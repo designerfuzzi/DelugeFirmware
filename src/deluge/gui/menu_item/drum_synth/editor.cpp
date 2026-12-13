@@ -125,6 +125,9 @@ Editor::Layout Editor::layout() const {
 	if (deluge::dsp::drum_synth::isBroog(engine)) {
 		return layouts_[12];
 	}
+	if (deluge::dsp::drum_synth::isBrash101(engine)) {
+		return layouts_[13];
+	}
 	if (deluge::dsp::drum_synth::isBruno106(engine)) {
 		return layouts_[10];
 	}
@@ -179,6 +182,8 @@ std::string_view Editor::getTitle() const {
 		return l10n::getView(STRING_FOR_BRUNO106);
 	case Engine::BROOG:
 		return l10n::getView(STRING_FOR_BROOG);
+	case Engine::BRASH101:
+		return l10n::getView(STRING_FOR_BRASH101);
 	case Engine::ULTRAKIK:
 		return l10n::getView(STRING_FOR_DRUM_ENGINE_ULTRAKIK);
 	case Engine::GIN:

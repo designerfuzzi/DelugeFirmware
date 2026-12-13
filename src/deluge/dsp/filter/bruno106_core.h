@@ -44,6 +44,9 @@ struct Fixed {
 	float k;           ///< Resonance feedback
 	float kFb, invKFb; ///< The feedback OTA's drive and its inverse
 	float noise;       ///< Thermal noise level
+	/// The input's share into the feedback OTA: kInputRatio as the Juno-106's BA662 takes it, 0 for BRASH101 (the
+	/// SH-101's diodes see only the fed back output)
+	float inRatio = kInputRatio;
 };
 
 /// KR-106's resonance slider (0 to 1) to feedback, Juno-106 curve: k reaches 4 just past 0.9 to self oscillate
@@ -77,6 +80,30 @@ inline float peakPull(float k) {
 	return expf(logM);
 }
 
+/// BRASH101 (the SH-101's loop): its resonance pot to feedback. Self oscillation starts near 8 / 10, as worked out
+/// from the service manual's loop (bk40-home/sh101-vcf's derivation, read as a reference)
+inline float resK101(float r) {
+	return r * (4.2f + 1.f * r);
+}
+
+/// The SH-101's back-to-back diodes clip the fed back signal harder than the BA662 does: a fixed drive
+constexpr float kDiodeDrive101 = 16.f;
+
+/// The SH-101 adds the resonance splitter's other side to the output (R130 / R132 into its VCA), which brings back
+/// much of the passband the feedback takes away: about -9.5 dB at full resonance where a plain four pole loses 15.5
+inline float makeup101(float k) {
+	return 1.f + 0.24f * k;
+}
+
+inline ResCache resCache101(float res) {
+	ResCache c;
+	c.k0 = resK101(res);
+	c.expM = peakPull(c.k0);
+	c.kFb = kDiodeDrive101;
+	c.invKFb = 1.f / c.kFb;
+	return c;
+}
+
 inline ResCache resCache(float res) {
 	ResCache c;
 	c.k0 = resKJ106(res);
@@ -88,14 +115,16 @@ inline ResCache resCache(float res) {
 
 /// The coefficients for a cutoff, given the resonance's. frq is the cutoff over Nyquist (0 to 1), g its
 /// tan(frq pi / 2). Writes the fixed ones, returns g1 = g / (1 + g) after the peak pull correction; invDen from that.
-inline float freqCoefs(float frq, float g, const ResCache& rc, Fixed& f, float& invDen) {
+inline float freqCoefs(float frq, float g, const ResCache& rc, Fixed& f, float& invDen, bool sh101 = false) {
 	float k = rc.k0, expM = rc.expM, kFb = rc.kFb, invKFb = rc.invKFb;
 	// At 1x a resonant peak near Nyquist folds: fade the resonance out from 0.7 to 0.9 of Nyquist
 	if (frq > 0.7f) {
 		k *= std::max(1.f - (frq - 0.7f) * 5.f, 0.f);
 		expM = peakPull(k);
-		kFb = 4.2f * std::clamp(k - 2.5f, 0.3f, 1.f);
-		invKFb = 1.f / kFb;
+		if (!sh101) {
+			kFb = 4.2f * std::clamp(k - 2.5f, 0.3f, 1.f);
+			invKFb = 1.f / kFb;
+		}
 	}
 	g = std::min(std::min(g, 4.1652998f) * expM, 10.f); // tan(0.85 pi / 2): where the integrators stay well behaved
 	const float g1 = g / (1.f + g);
@@ -104,6 +133,7 @@ inline float freqCoefs(float frq, float g, const ResCache& rc, Fixed& f, float& 
 	f.k = k;
 	f.kFb = kFb;
 	f.invKFb = invKFb;
+	f.inRatio = sh101 ? 0.f : kInputRatio;
 	return g1;
 }
 
@@ -218,6 +248,9 @@ inline Par parFor(float g1, float invDen, const Fixed& f) {
 
 /// One sample of the parallel form: as tick(), S being the fed back sum for this sample (from feedSum(), or the last
 /// sample's return through S). Returns y4 (kOutGain not applied).
+///
+/// BRASH101 (f.inRatio 0): the input goes straight into the first stage and only the fed back output passes the clipper
+/// (the SH-101's diodes), so its bass isn't squeezed with the feedback as through the Juno-106's BA662. Same chain.
 [[gnu::always_inline]] inline float tickPar(float in, State& st, float& S, const Par& p, const Fixed& f) {
 	st.seed = st.seed * 196314165u + 907633515u;
 	union {
@@ -232,8 +265,8 @@ inline Par parFor(float g1, float invDen, const Fixed& f) {
 	const float pre = (p.p0 * s0 + p.p1 * s1) + (p.p2 * s2 + p.p3 * s3);
 	const float uIn = in * p.inD;
 
-	// The chain: the BA662, its divide, then u
-	const float dd = clampF((in * kInputRatio - S) * f.kFb, -3.f, 3.f);
+	// The chain: the BA662 (or the SH-101's diodes), its divide, then u
+	const float dd = clampF((in * f.inRatio - S) * f.kFb, -3.f, 3.f);
 	const float dd2 = dd * dd;
 	const float otaOut = dd * (27.f + dd2) / (27.f + 9.f * dd2);
 	const float u = uIn + p.otaD * otaOut;

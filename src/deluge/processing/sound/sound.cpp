@@ -571,6 +571,10 @@ void Sound::setDrumSynthKnobs(deluge::dsp::drum_synth::Engine engine) {
 		// Custom 2 / 3.
 		layout = {-1, -1, DrumControls::BROOG_OSC2_FREQ, DrumControls::BROOG_MOD_AMOUNT};
 		break;
+	case Engine::BRASH101:
+		// A synth: vibrato on mod rate / depth, as BROPHET. Sub and pulse width on Custom 2 / 3, as BRUNO106.
+		layout = {-1, -1, DrumControls::BRASH_SUB, DrumControls::BRASH_PW};
+		break;
 	default:
 		// The Cyc engines: Sweep / Contour, Color / Shape
 		layout = {DrumControls::CYC_MACRO3, DrumControls::CYC_MACRO4, DrumControls::CYC_MACRO1,
@@ -688,6 +692,10 @@ char const* Sound::getPatchedParamDisplayNameOverride(int32_t p) {
 	}
 	if (deluge::dsp::drum_synth::isBroog(engine)) {
 		const auto name = deluge::dsp::drum_synth::broogKnobName(slot);
+		return (name == EMPTY_STRING) ? nullptr : deluge::l10n::get(name);
+	}
+	if (deluge::dsp::drum_synth::isBrash101(engine)) {
+		const auto name = deluge::dsp::drum_synth::brash101KnobName(slot);
 		return (name == EMPTY_STRING) ? nullptr : deluge::l10n::get(name);
 	}
 	if (deluge::dsp::drum_synth::isRings(engine)) {

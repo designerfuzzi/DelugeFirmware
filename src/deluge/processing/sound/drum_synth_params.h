@@ -311,6 +311,27 @@ inline deluge::l10n::String bruno106KnobName(int32_t slot) {
 	}
 }
 
+/// What BRASH101 calls the setting on a control slot, or EMPTY_STRING for a slot it doesn't use
+inline deluge::l10n::String brash101KnobName(int32_t slot) {
+	using enum deluge::l10n::String;
+	switch (slot) {
+	case DrumControls::BRASH_PW:
+		return STRING_FOR_BRASH_PW;
+	case DrumControls::BRASH_SUB:
+		return STRING_FOR_BRASH_SUB;
+	case DrumControls::BRASH_NOISE:
+		return STRING_FOR_BRASH_NOISE;
+	case DrumControls::BRASH_SLOP:
+		return STRING_FOR_BRASH_SLOP;
+	case DrumControls::BRASH_PULSE:
+		return STRING_FOR_BRASH_PULSE;
+	case DrumControls::BRASH_SAW:
+		return STRING_FOR_BRASH_SAW;
+	default:
+		return EMPTY_STRING;
+	}
+}
+
 /// What GIN calls the setting on a control slot
 inline deluge::l10n::String ginKnobName(int32_t slot) {
 	using enum deluge::l10n::String;

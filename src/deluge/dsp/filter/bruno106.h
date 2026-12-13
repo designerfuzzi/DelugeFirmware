@@ -6,7 +6,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This is a modified version: lowpass only, at 1x, with the Deluge's cutoff, resonance and drive (see
- * bruno106_core.h for the filter itself). Not affiliated with or endorsed by Roland.
+ * bruno106_core.h for the filter itself). FilterMode::BRASH101 runs the same IR3109 stages with the SH-101's
+ * resonance loop instead (diode clipped feedback, output compensation). Not affiliated with or endorsed by Roland.
  */
 
 #pragma once
@@ -60,6 +61,8 @@ private:
 	bool cached_;                   ///< The coefficients below are for lastFrequency_, lastResonance_ and lastMorph_
 	q31_t lastFrequency_, lastResonance_, lastMorph_;
 	bruno106::ResCache res_; ///< For lastResonance_
+	float makeup_ = 1.f;     ///< BRASH101: the output side of its resonance splitter (1 on BRUNO106)
+	bool sh101_ = false;     ///< Running as BRASH101 (FilterMode::BRASH101): the SH-101's resonance loop
 };
 
 } // namespace deluge::dsp::filter

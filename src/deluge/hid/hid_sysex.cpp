@@ -1816,7 +1816,7 @@ void notePanelKind(uint8_t kind) {
 }
 constexpr int32_t kNumBrophetPanel = 43;
 
-/// PANEL body: version, which panel (0 none, 1 BRUNO106, 2 BROPHET, 3 WAVE, 4 to 18 the table built ones), count, then
+/// PANEL body: version, which panel (0 none, 1 BRUNO106, 2 BROPHET, 3 WAVE, 4 to 19 the table built ones), count, then
 /// each control's position (2 bytes). The drum panels then add the voice (see putDrumPanelExtras) and the kit's rows of
 /// that engine family.
 int32_t buildPanel(uint8_t* out) {
@@ -2376,7 +2376,8 @@ enum class DKind : uint8_t {
 	MOD_TRANSPOSE, ///< An FM modulator's transpose (param: which), -48 to +48
 	OSC_TYPE,      ///< An oscillator's type (param: which): sine to analog saw can be picked; wavetable, sample shown
 	SYNC,          ///< Oscillator sync, 0 / 1
-	LPF_MODE,   ///< As the LPF mode menu: 12 dB, 24 dB, drive, BROPHET, BRUNO106, BROOG, CHIP, SVF band, SVF notch, off
+	LPF_MODE,   ///< As the LPF mode menu: 12 dB, 24 dB, drive, BROPHET, BRUNO106, BROOG, CHIP, BRASH101, SVF band, SVF
+	            ///< notch, off
 	HPF_MODE,   ///< As the HPF mode menu: SVF band, SVF notch, ladder, off
 	LFO_TYPE,   ///< An LFO's wave (param: LFO1_ID or LFO2_ID)
 	MODFX_TYPE, ///< ModFXType
@@ -2456,10 +2457,11 @@ constexpr int32_t kNumRingmodPanel = 33;
 constexpr int32_t kNumBroogPanel = 40;
 constexpr int32_t kNumBribersawPanel = 39;
 constexpr int32_t kNumChipPanel = 39;
+constexpr int32_t kNumBrash101Panel = 36;
 constexpr int32_t kMaxDrumPanel = 40;
-/// The last table built panel kind (CHIP). Glass moves and touches for kinds past it are dropped: raise it with
+/// The last table built panel kind (BRASH101). Glass moves and touches for kinds past it are dropped: raise it with
 /// every new panel kind
-constexpr uint8_t kLastTablePanel = 18;
+constexpr uint8_t kLastTablePanel = 19;
 constexpr int32_t kDrumTranspose = 48;
 using PC = DrumPanelControl;
 // The row's own settings, at the end of most drum panels
@@ -2703,7 +2705,7 @@ constexpr DrumPanelControl kSubtractivePanel[kNumSubtractivePanel] = {
     {DKind::STANDARD, P::LOCAL_LPF_FREQ},
     {DKind::STANDARD, P::LOCAL_LPF_RESONANCE},
     {DKind::STANDARD, P::LOCAL_LPF_MORPH},
-    {DKind::LPF_MODE, 0, 9},
+    {DKind::LPF_MODE, 0, kNumLPFModes},
     {DKind::STANDARD, P::LOCAL_HPF_FREQ},
     {DKind::STANDARD, P::LOCAL_HPF_RESONANCE},
     {DKind::HPF_MODE, 0, 3},
@@ -2765,7 +2767,7 @@ constexpr DrumPanelControl kRingmodPanel[kNumRingmodPanel] = {
     {DKind::STANDARD, P::LOCAL_LPF_FREQ},
     {DKind::STANDARD, P::LOCAL_LPF_RESONANCE},
     {DKind::STANDARD, P::LOCAL_LPF_MORPH},
-    {DKind::LPF_MODE, 0, 9},
+    {DKind::LPF_MODE, 0, kNumLPFModes},
     {DKind::STANDARD, P::LOCAL_HPF_FREQ},
     {DKind::STANDARD, P::LOCAL_HPF_RESONANCE},
     DELUGE_ENVELOPES(0),
@@ -2900,6 +2902,44 @@ constexpr DrumPanelControl kChipPanel[kNumChipPanel] = {
     {DKind::POLY, 0, 3},                                                              // 37 voice
     {DKind::STANDARD, P::LOCAL_LPF_MORPH},                                            // 38 filter mode (CHIP filter)
 };
+// BRASH101, the SH-101's panel left to right: CONTROLLER, MODULATOR, VCO, SOURCE MIXER, VCF, the two envelopes (the
+// page writes both as the 101's one ENV, or the amp one as GATE), the voice (TRIG), the bender, the Bribe mods and the
+// output. The PWM lever is the page's: it moves the PULSE WIDTH slider between the width (MAN) and the cables from LFO
+// 1 or envelope 2.
+constexpr DrumPanelControl kBrash101Panel[kNumBrash101Panel] = {
+    {DKind::STANDARD, P::GLOBAL_VOLUME_POST_FX},                                  // 0 volume
+    {DKind::UNPATCHED, P::UNPATCHED_PORTAMENTO},                                  // 1 portamento
+    {DKind::MASTER_TRANSPOSE},                                                    // 2 transpose
+    {DKind::STANDARD, P::GLOBAL_LFO_FREQ_1},                                      // 3 LFO rate
+    {DKind::LFO_TYPE, LFO1_ID, 6},                                                // 4 LFO wave
+    {DKind::CABLE, P::LOCAL_PITCH_ADJUST, 0, PatchSource::LFO_GLOBAL_1, 1 << 30}, // 5 VCO mod
+    {DKind::TRANSPOSE, 0},                                                        // 6 range
+    {DKind::SLOT, DC::BRASH_PW},                                                  // 7 pulse width (MAN)
+    {DKind::CABLE, deluge::dsp::drum_synth::kDrumControlParams[DC::BRASH_PW], 0, PatchSource::LFO_GLOBAL_1,
+     1 << 30}, // 8 PWM from LFO
+    {DKind::CABLE, deluge::dsp::drum_synth::kDrumControlParams[DC::BRASH_PW], 0, PatchSource::ENVELOPE_1,
+     1 << 30},                                                                         // 9 PWM from ENV
+    {DKind::SLOT, DC::BRASH_PULSE},                                                    // 10 mixer pulse
+    {DKind::SLOT, DC::BRASH_SAW},                                                      // 11 saw
+    {DKind::SLOT, DC::BRASH_SUB},                                                      // 12 sub
+    {DKind::SLOT, DC::BRASH_NOISE},                                                    // 13 noise
+    {DKind::CHOICE, DP::BRASH_SUB_MODE, 2},                                            // 14 sub osc switch
+    {DKind::STANDARD, P::LOCAL_LPF_FREQ},                                              // 15 VCF freq
+    {DKind::STANDARD, P::LOCAL_LPF_RESONANCE},                                         // 16 res
+    {DKind::CABLE, P::LOCAL_LPF_FREQ, 0, PatchSource::ENVELOPE_1, kBroogEnvMax},       // 17 env
+    {DKind::CABLE, P::LOCAL_LPF_FREQ, 0, PatchSource::LFO_GLOBAL_1, kBroogEnvMax / 2}, // 18 mod
+    {DKind::CABLE, P::LOCAL_LPF_FREQ, 0, PatchSource::NOTE, kBroogKybd},               // 19 kybd
+    DELUGE_ENVELOPES(0),                                                               // 20 to 23 VCA (amp)
+    DELUGE_ENVELOPES(1),                                                               // 24 to 27 ENV
+    {DKind::POLY, 0, 3},                                                               // 28 TRIG: mono / legato
+    {DKind::CABLE, P::LOCAL_LPF_FREQ, 0, PatchSource::X, kBroogEnvMax / 2},            // 29 bender VCF
+    {DKind::SLOT, DC::BRASH_SLOP},                                                     // 30 Bribe mods: slop
+    {DKind::STANDARD, P::LOCAL_LPF_MORPH},                                             // 31 drive
+    {DKind::LPF_MODE, 0, kNumLPFModes},                                                // 32 filter (101 / 106)
+    {DKind::STANDARD, P::GLOBAL_DELAY_FEEDBACK},                                       // 33 delay
+    {DKind::STANDARD, P::GLOBAL_REVERB_AMOUNT},                                        // 34 reverb
+    {DKind::UNPATCHED, P::UNPATCHED_DELAY_FEEDBACK},                                   // 35 delay feedback
+};
 /// KEYBOARD CONTROL's switches as tracking (CA-72's KEYBOARD_CONTROL: 1, 2, both), and back
 constexpr float kBroogKbdShares[4] = {0.f, 0.3276f, 0.6486f, 0.9555f};
 #undef DELUGE_ENVELOPES
@@ -2946,6 +2986,7 @@ uint8_t drumPanelKind(Sound* sound) {
 		       : ds::isXia(engine)      ? 9
 		       : ds::isRings(engine)    ? 10
 		       : ds::isBroog(engine)    ? 16
+		       : ds::isBrash101(engine) ? 19
 		                                : 0;
 	}
 	const SynthMode mode = sound->getSynthMode();
@@ -3007,6 +3048,8 @@ constexpr int32_t drumPanelCount(uint8_t kind) {
 		return kNumBribersawPanel;
 	case 18:
 		return kNumChipPanel;
+	case 19:
+		return kNumBrash101Panel;
 	default:
 		return 0;
 	}
@@ -3077,6 +3120,8 @@ DrumPanelControl drumPanelControl(Sound* sound, uint8_t kind, int32_t id) {
 		return kBribersawPanel[id];
 	case 18:
 		return kChipPanel[id];
+	case 19:
+		return kBrash101Panel[id];
 	default:
 		return kRingmodPanel[id];
 	}
@@ -4418,7 +4463,7 @@ PLACE_SDRAM_RODATA constexpr SoundControl kSoundTable[] = {
     {{DKind::STANDARD, P::LOCAL_MODULATOR_1_FEEDBACK}, S_FMMOD},
     {{DKind::MOD2_DEST, 0, 1}, S_FMMOD},
     // 21 LPF, 25 HPF, 29 route
-    {{DKind::LPF_MODE, 0, 9}, S_LPF},
+    {{DKind::LPF_MODE, 0, kNumLPFModes}, S_LPF},
     {{DKind::STANDARD, P::LOCAL_LPF_FREQ}, S_LPF},
     {{DKind::STANDARD, P::LOCAL_LPF_RESONANCE}, S_LPF},
     {{DKind::STANDARD, P::LOCAL_LPF_MORPH}, S_LPF},

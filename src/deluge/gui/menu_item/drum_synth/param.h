@@ -157,6 +157,30 @@ inline void setupBroogSound() {
 	setCable(deluge::dsp::drum_synth::kDrumControlParams[DrumControls::BROOG_MOD_AMOUNT], PatchSource::Y, 50);
 }
 
+/// BRASH101 is a monosynth after the SH-101: the BRASH101 filter (the IR3109 with the 101's resonance loop) half
+/// closed, envelope 2 opening it (VCF ENV), envelope 1 the same shape as the 101's one ENV running the VCA, mono, no
+/// glide. The LFO is LFO 1, its VCO MOD the mod depth knob (LFO 1 to pitch), as on any synth.
+inline void setupBrash101Sound() {
+	namespace params = deluge::modulation::params;
+	Sound& sound = *soundEditor.currentSound;
+	auto user = [](int32_t p, int32_t value) { setSoundParam(p, getParamFromUserValue(p, value)); };
+	sound.lpfMode = FilterMode::BRASH101;
+	if (!soundEditor.editingKitRow()) {
+		sound.polyphonic = PolyphonyMode::MONO;
+	}
+	user(params::LOCAL_LPF_FREQ, 22);
+	user(params::LOCAL_LPF_RESONANCE, 14);
+	user(params::LOCAL_ENV_0_ATTACK, 0);
+	user(params::LOCAL_ENV_0_DECAY, 20);
+	user(params::LOCAL_ENV_0_SUSTAIN, 30);
+	user(params::LOCAL_ENV_0_RELEASE, 8);
+	user(params::LOCAL_ENV_1_ATTACK, 0);
+	user(params::LOCAL_ENV_1_DECAY, 20);
+	user(params::LOCAL_ENV_1_SUSTAIN, 30);
+	user(params::LOCAL_ENV_1_RELEASE, 8);
+	setCable(params::LOCAL_LPF_FREQ, PatchSource::ENVELOPE_1, 22);
+}
+
 /// Set the sound being edited up as a drum synth row sits in its kit: transpose, both envelopes as percussive
 /// one-shots, envelope 2 on pitch where the engine wants a drop, polyphony, filters open (the high pass on for hats and
 /// cymbals), osc 2 and noise off, tune centred. Whatever the row was before (a sample, an LXR kick tuned down 29
@@ -305,6 +329,9 @@ inline void setDrumEngine(Engine engine, uint8_t variant = 0, bool fresh = false
 	else if (deluge::dsp::drum_synth::isBroog(engine)) {
 		patch.setBroog();
 	}
+	else if (deluge::dsp::drum_synth::isBrash101(engine)) {
+		patch.setBrash101();
+	}
 	else {
 		patch.setPreset(deluge::dsp::drum_synth::presetForLxrEngine(engine));
 	}
@@ -319,6 +346,9 @@ inline void setDrumEngine(Engine engine, uint8_t variant = 0, bool fresh = false
 	}
 	if (deluge::dsp::drum_synth::isBroog(engine)) {
 		setupBroogSound();
+	}
+	if (deluge::dsp::drum_synth::isBrash101(engine)) {
+		setupBrash101Sound();
 	}
 	// TRIBE's accent: velocity strikes harder
 	if (deluge::dsp::drum_synth::isTribe(engine)) {
@@ -493,6 +523,18 @@ public:
 		const auto* sound = static_cast<Sound*>(modControllable);
 		return sound->sources[0].oscType == OscType::DRUM_SYNTH
 		       && deluge::dsp::drum_synth::isBroog(sound->sources[0].drumPatch().engine());
+	}
+};
+
+/// A continuous setting of BRASH101
+class Brash101Control final : public Control {
+public:
+	using Control::Control;
+
+	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+		const auto* sound = static_cast<Sound*>(modControllable);
+		return sound->sources[0].oscType == OscType::DRUM_SYNTH
+		       && deluge::dsp::drum_synth::isBrash101(sound->sources[0].drumPatch().engine());
 	}
 };
 
@@ -752,6 +794,19 @@ public:
 		return {l10n::getView(STRING_FOR_BROOG_LO), l10n::getView(STRING_FOR_BROOG_32),
 		        l10n::getView(STRING_FOR_BROOG_16), l10n::getView(STRING_FOR_BROOG_8),
 		        l10n::getView(STRING_FOR_BROOG_4),  l10n::getView(STRING_FOR_BROOG_2)};
+	}
+};
+
+/// BRASH101's SUB OSC switch: one octave down, two octaves down, two octaves down as a 25% pulse
+class Brash101SubMode final : public Choice {
+public:
+	explicit Brash101SubMode(l10n::String name) : Choice(name, Patch::BRASH_SUB_MODE) {}
+
+	deluge::vector<std::string_view> getOptions(OptType optType) override {
+		(void)optType;
+		using enum l10n::String;
+		return {l10n::getView(STRING_FOR_BRASH_SUB_1OCT), l10n::getView(STRING_FOR_BRASH_SUB_2OCT),
+		        l10n::getView(STRING_FOR_BRASH_SUB_THIN)};
 	}
 };
 

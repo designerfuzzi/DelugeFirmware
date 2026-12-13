@@ -144,6 +144,8 @@ public:
 		list.push_back({K::DRUM, ::SynthMode::SUBTRACTIVE, Engine::BRUNO106, 0, STRING_FOR_BRUNO106});
 		// BROOG, after CA-72
 		list.push_back({K::DRUM, ::SynthMode::SUBTRACTIVE, Engine::BROOG, 0, STRING_FOR_BROOG});
+		// BRASH101, after the SH-101
+		list.push_back({K::DRUM, ::SynthMode::SUBTRACTIVE, Engine::BRASH101, 0, STRING_FOR_BRASH101});
 		static constexpr std::array<Entry, 19> kDrumEngines{{
 		    {K::DRUM, ::SynthMode::SUBTRACTIVE, Engine::DRUM, 0, STRING_FOR_DRUM_ENGINE_DRUM},
 		    {K::DRUM, ::SynthMode::SUBTRACTIVE, Engine::SNARE, 0, STRING_FOR_DRUM_ENGINE_SNARE},

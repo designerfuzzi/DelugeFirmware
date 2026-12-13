@@ -1757,6 +1757,13 @@ PLACE_SDRAM_BSS drum_synth::OffOn broogFilterModMenu{STRING_FOR_BROOG_FILTER_MOD
 PLACE_SDRAM_BSS drum_synth::BroogControl broogSlopMenu{STRING_FOR_BROOG_SLOP, XiaSlot::BROOG_SLOP};
 PLACE_SDRAM_BSS drum_synth::BroogControl broogFmMenu{STRING_FOR_BROOG_FM, XiaSlot::BROOG_FM};
 PLACE_SDRAM_BSS drum_synth::OffOn broogSyncMenu{STRING_FOR_BROOG_SYNC, DrumParam::BROOG_SYNC};
+PLACE_SDRAM_BSS drum_synth::Brash101Control brash101PulseMenu{STRING_FOR_BRASH_PULSE, XiaSlot::BRASH_PULSE};
+PLACE_SDRAM_BSS drum_synth::Brash101Control brash101SawMenu{STRING_FOR_BRASH_SAW, XiaSlot::BRASH_SAW};
+PLACE_SDRAM_BSS drum_synth::Brash101Control brash101SubMenu{STRING_FOR_BRASH_SUB, XiaSlot::BRASH_SUB};
+PLACE_SDRAM_BSS drum_synth::Brash101Control brash101NoiseMenu{STRING_FOR_BRASH_NOISE, XiaSlot::BRASH_NOISE};
+PLACE_SDRAM_BSS drum_synth::Brash101Control brash101PwMenu{STRING_FOR_BRASH_PW, XiaSlot::BRASH_PW};
+PLACE_SDRAM_BSS drum_synth::Brash101Control brash101SlopMenu{STRING_FOR_BRASH_SLOP, XiaSlot::BRASH_SLOP};
+PLACE_SDRAM_BSS drum_synth::Brash101SubMode brash101SubModeMenu{STRING_FOR_BRASH_SUB_MODE};
 PLACE_SDRAM_BSS KitGateOut kitGateOutMenu{STRING_FOR_KIT_GATE_OUT};
 PLACE_SDRAM_BSS LinkClips linkClipsMenu{STRING_FOR_LINK_CLIPS};
 PLACE_SDRAM_BSS LinkClipsRow linkClipsRowMenu{STRING_FOR_LINK_CLIPS};
@@ -1908,6 +1915,13 @@ PLACE_SDRAM_BSS menu_item::Submenu drumSynthMenu{
         &broogOscModMenu,
         &broogFilterModMenu,
         &broogSyncMenu,
+        &brash101PulseMenu,
+        &brash101SawMenu,
+        &brash101SubMenu,
+        &brash101SubModeMenu,
+        &brash101NoiseMenu,
+        &brash101PwMenu,
+        &brash101SlopMenu,
         &broogFmMenu,
         &broogSlopMenu,
         &drumSnappyDecayMenu,
@@ -2140,6 +2154,19 @@ PLACE_SDRAM_DATA std::array<DrumColumn, 16> drumEditorBroogLayout{{
     {&lpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
     {&lpfResMenu, DrumKind::NUMBER, DrumGroup::SOUND},
 }};
+// BRASH101: the SOURCE MIXER left to right (pulse, saw, sub, noise), the sub's switch, the pulse width, slop, then the
+// Deluge's filter (the BRASH101 one when picked)
+PLACE_SDRAM_DATA std::array<DrumColumn, 9> drumEditorBrash101Layout{{
+    {&brash101PulseMenu, DrumKind::NUMBER, DrumGroup::OSC},
+    {&brash101SawMenu, DrumKind::NUMBER, DrumGroup::OSC},
+    {&brash101SubMenu, DrumKind::NUMBER, DrumGroup::PITCH},
+    {&brash101SubModeMenu, DrumKind::CHOICE, DrumGroup::PITCH},
+    {&brash101NoiseMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&brash101PwMenu, DrumKind::NUMBER, DrumGroup::OSC},
+    {&brash101SlopMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&lpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
+    {&lpfResMenu, DrumKind::NUMBER, DrumGroup::SOUND},
+}};
 
 // Drum synth shortcut pads. On a drum synth sound, the MOD1 and MOD2 columns hold the standard layout, the same on
 // every engine: from the bottom of MOD1 up, decay, drive, pitch, pitch envelope amount and speed, character A and B and
@@ -2313,6 +2340,21 @@ PLACE_SDRAM_DATA SynthLayout synthLayouts[] = {
          {&broogModAmountMenu, &broogSlopMenu, &broogModMixMenu, &broogPinkMenu, nullptr, &broogFilterModMenu,
           &broogOscModMenu, nullptr},
      }}},
+    // BRASH101: one VCO and its source mixer. OSC1 is the pulse: its level, the Deluge's tuning (RANGE), its width,
+    // the noise on the noise pad. OSC2 is the saw. FM MOD 1 is the sub: its level and its switch on type. FM MOD 2:
+    // slop on its transpose, as BRUNO106. Porta, polyphony (TRIG) and the LFO are the Deluge's own pads.
+    {DrumEngine::BRASH101,
+     {{
+         // OSC1: level, transpose, -, pulse width, -, -, -, noise
+         {&brash101PulseMenu, &source0TransposeMenu, nullptr, &brash101PwMenu, nullptr, nullptr, nullptr,
+          &brash101NoiseMenu},
+         // OSC2: level
+         {&brash101SawMenu, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
+         // FM MOD 1: level, -, type
+         {&brash101SubMenu, nullptr, &brash101SubModeMenu, nullptr, nullptr, nullptr, nullptr, nullptr},
+         // FM MOD 2: -, transpose
+         {nullptr, &brash101SlopMenu, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
+     }}},
 };
 
 const SynthLayout* synthLayoutFor(DrumEngine engine) {
@@ -2468,11 +2510,11 @@ uint32_t drumShortcutParam(const Sound* sound, int32_t x, int32_t y) {
 #undef DRUM_PITCH_COLUMNS
 
 namespace deluge::gui::menu_item::drum_synth {
-PLACE_SDRAM_BSS Editor drumSynthEditor{STRING_FOR_DRUM_SYNTH, drumEditorDrumLayout,    drumEditorSnareLayout,
-                                       drumEditorMetalLayout, drumEditorTiaLayout,     drumEditorIiaLayout,
-                                       drumEditorCycLayout,   drumEditorGinLayout,     drumEditorUltrakikLayout,
-                                       drumEditorRingsLayout, drumEditorBrophetLayout, drumEditorBruno106Layout,
-                                       drumEditorTribeLayout, drumEditorBroogLayout,   &drumSynthMenu};
+PLACE_SDRAM_BSS Editor drumSynthEditor{
+    STRING_FOR_DRUM_SYNTH,    drumEditorDrumLayout,  drumEditorSnareLayout,    drumEditorMetalLayout,
+    drumEditorTiaLayout,      drumEditorIiaLayout,   drumEditorCycLayout,      drumEditorGinLayout,
+    drumEditorUltrakikLayout, drumEditorRingsLayout, drumEditorBrophetLayout,  drumEditorBruno106Layout,
+    drumEditorTribeLayout,    drumEditorBroogLayout, drumEditorBrash101Layout, &drumSynthMenu};
 } // namespace deluge::gui::menu_item::drum_synth
 
 // Not FM

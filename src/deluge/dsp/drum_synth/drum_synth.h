@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "dsp/drum_synth/brash101.h"
 #include "dsp/drum_synth/broog.h"
 #include "dsp/drum_synth/brophet.h"
 #include "dsp/drum_synth/bruno106.h"
@@ -66,6 +67,9 @@ enum class Engine : uint8_t {
 	TR_COWBELL,
 	BROOG, ///< CA-72's light voice (after the Model D): three oscillators, noise, oscillator 3 as a modulator. A synth,
 	       ///< through the Deluge's filters (the BROOG one being CA-72's ladder) and envelopes.
+	BRASH101, ///< After the SH-101: one VCO's saw, pulse and locked sub, plus noise, on a source mixer. A mono synth,
+	          ///< through the Deluge's filters (the BRASH101 one being the IR3109 with the SH-101's resonance loop),
+	          ///< envelopes and LFO.
 	NUM_ENGINES,
 };
 
@@ -109,9 +113,15 @@ constexpr bool isBroog(Engine engine) {
 	return engine == Engine::BROOG;
 }
 
+/// Whether an engine is BRASH101
+constexpr bool isBrash101(Engine engine) {
+	return engine == Engine::BRASH101;
+}
+
 /// Whether an engine is a synth (not a drum): its oscillators run while the Deluge's envelope holds the note
 constexpr bool isSynthEngine(Engine engine) {
-	return engine == Engine::BROPHET || engine == Engine::BRUNO106 || engine == Engine::BROOG;
+	return engine == Engine::BROPHET || engine == Engine::BRUNO106 || engine == Engine::BROOG
+	       || engine == Engine::BRASH101;
 }
 
 /// Whether an engine is one of TRIBE's voices
@@ -224,6 +234,14 @@ struct DrumControls {
 		BROOG_MOD_AMOUNT = 7, ///< The MODULATION wheel: the Deluge's Y (mod wheel) is cabled to it. Custom 3
 		BROOG_SLOP = 8,       ///< Each oscillator a little off and wandering, as real ones are
 		BROOG_FM = 9,         ///< Bribe mod: oscillator 3 frequency modulating oscillator 1, linearly
+		// BRASH101: the source mixer, the pulse width and Slop. No drive or decay: the Deluge's filter and envelopes
+		// do those. PWM from the LFO or the envelope is a patch cable to BRASH_PW, as any modulation.
+		BRASH_PW = 0,    ///< Pulse width, 0 = square, 127 = narrowest: Custom 3
+		BRASH_SUB = 1,   ///< Sub level: Custom 2
+		BRASH_NOISE = 2, ///< Noise level
+		BRASH_SLOP = 3,  ///< Per note spread of tuning and level, as a real VCO's
+		BRASH_PULSE = 4, ///< Pulse level
+		BRASH_SAW = 5,   ///< Saw level
 		// TRIBE: its twelve knobs, in tribe::Knob order, drive and decay on the shared slots
 		TR_MORPH = 0,      ///< 808 to 909: Custom 2
 		TR_TONE = 1,       ///< Custom 3
@@ -368,11 +386,11 @@ RowSetup rowSetupForGinSound(const gin::KitSound& sound, gin::KitRow kitRow);
 /// rows, DXIA and DIIA as their presets. The Cyc engines play at the note, as the Cycles does at its default tune.
 RowSetup rowSetupForEngine(Engine engine, uint8_t variant = 0);
 
-/// Whether a row on this engine starts with Snappy decay on. None do: each engine's own decay shapes the hit, and the
-/// Deluge envelope only has to stay out of its way.
+/// Whether a row on this engine starts with Snappy decay on. Only BRASH101: its envelope is a synth's, and the steeper
+/// decay is nearer the SH-101's. On the drums each engine's own decay shapes the hit, and the Deluge envelope only has
+/// to stay out of its way.
 constexpr bool snappyByDefault(Engine engine) {
-	(void)engine;
-	return false;
+	return engine == Engine::BRASH101;
 }
 
 /// Transient modes. Values from kTransientSampleFirst up pick one of the LXR transient samples.
@@ -465,6 +483,8 @@ public:
 		BROOG_SYNC,       ///< Bribe mod: 1 = oscillator 2 synced to oscillator 1
 		BROOG_DECAY_SW,   ///< The DECAY switch as the Companion panel last set it: 1 = releases follow the decays
 		BROOG_MIX_OFF,    ///< The mixer's on / off rockers, a bit each set for off: 1 osc 1, 2 osc 2, 4 osc 3, 8 noise
+		// BRASH101's switch. Its continuous settings are on Deluge params: see DrumControls.
+		BRASH_SUB_MODE, ///< brash101::SubMode: one octave down, two, or two as a 25% pulse
 		NUM_PARAMS,
 	};
 
@@ -496,6 +516,9 @@ public:
 	/// Switch to BROOG with its switches at their defaults: three sawtooths, 8', 8' and 16', oscillator 3 on the keys,
 	/// no modulation switched in, white noise. Its continuous settings are on Deluge params: see broogControlsFor().
 	void setBroog();
+	/// Switch to BRASH101 with its switch at its default: the sub one octave down. Its continuous settings are on
+	/// Deluge params: see brash101ControlsFor().
+	void setBrash101();
 	/// Switch to a TRIBE voice, as one of TRIBE's kit rows has it (see tribeRow()). Its knobs are on Deluge params: see
 	/// tribeControlsFor().
 	void setTribe(const TribeRow& row);
@@ -577,6 +600,12 @@ bruno106::Settings bruno106Settings(const std::array<uint8_t, Patch::NUM_PARAMS>
 
 /// BRUNO106's starting knobs: square width, no sub or noise, a little slop
 DrumControls bruno106ControlsFor();
+
+/// BRASH101's settings from its controls and patch
+brash101::Settings brash101Settings(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const DrumControls& controls);
+
+/// BRASH101's starting knobs: the saw up, square width, the rest down, a little slop
+DrumControls brash101ControlsFor();
 
 /// BROOG's settings from its controls and patch
 broog::Settings broogSettings(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const DrumControls& controls);
@@ -707,6 +736,8 @@ private:
 	                 int32_t numSamples, uint32_t basePhaseIncrement, int32_t amplitude, int32_t amplitudeIncrement);
 	void renderBroog(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const DrumControls& controls, int32_t* buffer,
 	                 int32_t numSamples, uint32_t basePhaseIncrement, int32_t amplitude, int32_t amplitudeIncrement);
+	void renderBrash101(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const DrumControls& controls, int32_t* buffer,
+	                    int32_t numSamples, uint32_t basePhaseIncrement, int32_t amplitude, int32_t amplitudeIncrement);
 
 	void updateSettings(const Patch& patch, const DrumControls& controls);
 	void startLxr();
@@ -752,6 +783,7 @@ private:
 		brophet::Voice brophet;
 		bruno106::Voice bruno106;
 		broog::Voice broog;
+		brash101::Voice brash101;
 		tribe::Voice tribe;
 	} xia_{};
 	std::array<int32_t, xia::kBlockSize> xiaBlock_{};
@@ -763,6 +795,7 @@ private:
 	bool brophetReady_ = false;           ///< xia_ holds BROPHET's state
 	bool bruno106Ready_ = false;          ///< xia_ holds BRUNO106's state
 	bool broogReady_ = false;             ///< xia_ holds BROOG's state
+	bool brash101Ready_ = false;          ///< xia_ holds BRASH101's state
 	bool tribeReady_ = false;             ///< xia_ holds TRIBE's state
 	int32_t polyModEnvelope_ = INT32_MIN; ///< BROPHET's poly mod envelope, as the Deluge gives it
 	rings::Voice* rings_ = nullptr;       ///< RINGS' state, given by the Deluge voice

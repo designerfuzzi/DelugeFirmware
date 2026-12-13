@@ -321,6 +321,11 @@ void Patch::setBroog() {
 	params_[BROOG_MIX_OFF] = 0;
 }
 
+void Patch::setBrash101() {
+	params_[ENGINE] = static_cast<uint8_t>(Engine::BRASH101);
+	params_[BRASH_SUB_MODE] = static_cast<uint8_t>(brash101::SubMode::OCT1);
+}
+
 void Patch::setTribe(const TribeRow& r) {
 	params_[ENGINE] = static_cast<uint8_t>(r.engine);
 	params_[TR_CRUSH] = r.crush;
@@ -455,6 +460,9 @@ DrumControls DrumControls::defaultsFor(Engine engine) {
 	if (isBroog(engine)) {
 		return broogControlsFor();
 	}
+	if (isBrash101(engine)) {
+		return brash101ControlsFor();
+	}
 	if (isTribe(engine)) {
 		return tribeControlsFor(tribeRow(engine));
 	}
@@ -559,6 +567,8 @@ uint8_t Patch::maxValue(Param p) {
 		return 1;
 	case BROOG_MIX_OFF:
 		return 15;
+	case BRASH_SUB_MODE:
+		return static_cast<uint8_t>(brash101::SubMode::NUM) - 1;
 	case XIA_PUNCH:
 	case SNAPPY_DECAY:
 	case CONTROLS_VERSION:
@@ -652,6 +662,8 @@ bool Patch::isUsedBy(Param p, Engine engine) {
 	case BROOG_DECAY_SW:
 	case BROOG_MIX_OFF:
 		return isBroog(engine);
+	case BRASH_SUB_MODE:
+		return isBrash101(engine);
 	default:
 		return isXia(engine);
 	}
@@ -769,6 +781,13 @@ int32_t sharedControlSlot(Engine engine, StandardSlot slot) {
 			return -1;
 		}
 		shared = {-1, -1, DrumControls::BROOG_OSC2_FREQ, DrumControls::BROOG_MOD_AMOUNT};
+		break;
+	case Engine::BRASH101:
+		// As BRUNO106: vibrato on mod rate / depth, sub and pulse width as the characters. No drive or decay.
+		if (slot == StandardSlot::DECAY || slot == StandardSlot::DRIVE) {
+			return -1;
+		}
+		shared = {-1, -1, DrumControls::BRASH_SUB, DrumControls::BRASH_PW};
 		break;
 	case Engine::TR_KICK:
 	case Engine::TR_SNARE:
@@ -999,6 +1018,9 @@ DrumControls controlsFromPatch(const Patch& patch) {
 	}
 	if (isBroog(engine)) {
 		return broogControlsFor();
+	}
+	if (isBrash101(engine)) {
+		return brash101ControlsFor();
 	}
 	if (!isLxr(engine)) {
 		return DrumControls::defaultsFor(engine);
@@ -1346,8 +1368,13 @@ void Voice::render(const Patch& patch, const DrumControls& controls, int32_t* bu
 		renderBroog(settingsFrom_, controls, buffer, numSamples, basePhaseIncrement, amplitude, amplitudeIncrement);
 		return;
 	}
+	if (isBrash101(settings_.engine)) {
+		renderBrash101(settingsFrom_, controls, buffer, numSamples, basePhaseIncrement, amplitude, amplitudeIncrement);
+		return;
+	}
 	if (isRings(settings_.engine)) {
-		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = bruno106Ready_ = broogReady_ = false;
+		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = bruno106Ready_ = broogReady_ =
+		    brash101Ready_ = false;
 		xiaEngine_ = Engine::DRUM;
 		renderRings(settingsFrom_, controls, buffer, numSamples, basePhaseIncrement, amplitude, amplitudeIncrement);
 		return;
@@ -1362,7 +1389,8 @@ void Voice::render(const Patch& patch, const DrumControls& controls, int32_t* bu
 		if (!tribeReady_) {
 			xia_.tribe.reset();
 			tribeReady_ = true;
-			ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = bruno106Ready_ = broogReady_ = false;
+			ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = bruno106Ready_ = broogReady_ = brash101Ready_ =
+			    false;
 			xiaEngine_ = Engine::DRUM;
 		}
 		if (pendingTrigger_) {
@@ -1380,7 +1408,7 @@ void Voice::render(const Patch& patch, const DrumControls& controls, int32_t* bu
 			ginReady_ = false;
 			cycReady_ = false;
 			brophetReady_ = false;
-			bruno106Ready_ = broogReady_ = false;
+			bruno106Ready_ = broogReady_ = brash101Ready_ = false;
 			xiaEngine_ = Engine::DRUM;
 		}
 		if (pendingTrigger_) {
@@ -1398,7 +1426,7 @@ void Voice::render(const Patch& patch, const DrumControls& controls, int32_t* bu
 			ultrakikReady_ = false;
 			cycReady_ = false;
 			brophetReady_ = false;
-			bruno106Ready_ = broogReady_ = false;
+			bruno106Ready_ = broogReady_ = brash101Ready_ = false;
 			xiaEngine_ = Engine::DRUM;
 		}
 		if (pendingTrigger_) {
@@ -1416,7 +1444,7 @@ void Voice::render(const Patch& patch, const DrumControls& controls, int32_t* bu
 			ginReady_ = false;
 			ultrakikReady_ = false;
 			brophetReady_ = false;
-			bruno106Ready_ = broogReady_ = false;
+			bruno106Ready_ = broogReady_ = brash101Ready_ = false;
 			xiaEngine_ = Engine::DRUM;
 		}
 		if (pendingTrigger_) {
@@ -1609,7 +1637,7 @@ void Voice::startXia(Engine engine) {
 	ginReady_ = false;
 	ultrakikReady_ = false;
 	brophetReady_ = false;
-	bruno106Ready_ = broogReady_ = false;
+	bruno106Ready_ = broogReady_ = brash101Ready_ = false;
 	tribeReady_ = false;
 	if (engine == Engine::TIA) {
 		xia::reset(xia_.tia);
@@ -2040,7 +2068,7 @@ void Voice::renderBrophet(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const
                           int32_t* buffer, int32_t numSamples, uint32_t basePhaseIncrement, int32_t amplitude,
                           int32_t amplitudeIncrement) {
 	if (!brophetReady_) {
-		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = bruno106Ready_ = broogReady_ = false;
+		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = bruno106Ready_ = broogReady_ = brash101Ready_ = false;
 		xiaEngine_ = Engine::DRUM;
 		xia_.brophet = brophet::Voice{};
 		brophetReady_ = true;
@@ -2107,7 +2135,7 @@ void Voice::renderBruno106(const std::array<uint8_t, Patch::NUM_PARAMS>& p, cons
                            int32_t* buffer, int32_t numSamples, uint32_t basePhaseIncrement, int32_t amplitude,
                            int32_t amplitudeIncrement) {
 	if (!bruno106Ready_) {
-		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = broogReady_ = false;
+		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = broogReady_ = brash101Ready_ = false;
 		xiaEngine_ = Engine::DRUM;
 		xia_.bruno106 = bruno106::Voice{};
 		bruno106Ready_ = true;
@@ -2291,7 +2319,7 @@ void Voice::renderBroog(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const D
                         int32_t numSamples, uint32_t basePhaseIncrement, int32_t amplitude,
                         int32_t amplitudeIncrement) {
 	if (!broogReady_) {
-		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = bruno106Ready_ = false;
+		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = bruno106Ready_ = brash101Ready_ = false;
 		xiaEngine_ = Engine::DRUM;
 		xia_.broog = broog::Voice{};
 		broogReady_ = true;
@@ -2328,6 +2356,76 @@ void Voice::renderBroog(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const D
 	}
 	if (fmOut != nullptr) {
 		fm.numSamples = numSamples;
+	}
+}
+
+} // namespace deluge::dsp::drum_synth
+
+// BRASH101 ------------------------------------------------------------------------------------------------------------
+
+namespace deluge::dsp::drum_synth {
+
+brash101::Settings brash101Settings(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const DrumControls& controls) {
+	using S = DrumControls;
+	brash101::Settings s{};
+	// The SH-101's mixer pots are linear (100k B)
+	s.pulse = ringsKnob(controls, S::BRASH_PULSE);
+	s.saw = ringsKnob(controls, S::BRASH_SAW);
+	s.sub = ringsKnob(controls, S::BRASH_SUB);
+	s.noise = ringsKnob(controls, S::BRASH_NOISE);
+	s.pw = ringsKnob(controls, S::BRASH_PW);
+	s.subMode = static_cast<brash101::SubMode>(
+	    std::min<uint8_t>(p[Patch::BRASH_SUB_MODE], static_cast<uint8_t>(brash101::SubMode::NUM) - 1));
+	return s;
+}
+
+DrumControls brash101ControlsFor() {
+	using S = DrumControls;
+	DrumControls c;
+	for (int32_t i = 0; i < S::NUM_SLOTS; i++) {
+		c.values[i] = S::fromValue(64);
+	}
+	c.values[S::BRASH_PW] = S::fromValue(0);
+	c.values[S::BRASH_SUB] = S::fromValue(0);
+	c.values[S::BRASH_NOISE] = S::fromValue(0);
+	c.values[S::BRASH_SLOP] = S::fromValue(30);
+	c.values[S::BRASH_PULSE] = S::fromValue(0);
+	c.values[S::BRASH_SAW] = S::fromValue(127);
+	c.values[S::CYC_DRIVE] = S::fromValue(0);
+	c.values[S::LXR_DRIVE] = S::fromValue(0);
+	return c;
+}
+
+void Voice::renderBrash101(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const DrumControls& controls,
+                           int32_t* buffer, int32_t numSamples, uint32_t basePhaseIncrement, int32_t amplitude,
+                           int32_t amplitudeIncrement) {
+	if (!brash101Ready_) {
+		tribeReady_ = ultrakikReady_ = ginReady_ = cycReady_ = brophetReady_ = bruno106Ready_ = broogReady_ = false;
+		xiaEngine_ = Engine::DRUM;
+		xia_.brash101 = brash101::Voice{};
+		brash101Ready_ = true;
+		pendingTrigger_ = true;
+	}
+	if (pendingTrigger_) {
+		pendingTrigger_ = false;
+		// Each note its own slop; the VCO keeps running through a mono voice's notes
+		static uint32_t seed = 0xA54FF53A;
+		seed += 0x9E3779B9;
+		brash101::trigger(xia_.brash101, ringsKnob(controls, DrumControls::BRASH_SLOP), seed);
+	}
+	const brash101::Settings s = brash101Settings(p, controls);
+
+	constexpr int32_t kChunk = 64;
+	std::array<float, kChunk> chunk;
+	int32_t* out = buffer;
+	int32_t remaining = numSamples;
+	while (remaining > 0) {
+		const int32_t n = std::min(remaining, kChunk);
+		brash101::render(xia_.brash101, s, basePhaseIncrement, chunk.data(), n);
+		// A full sawtooth lands as BRUNO106's does.
+		addFloatChunk(out, chunk.data(), n, amplitude, amplitudeIncrement);
+		out += n;
+		remaining -= n;
 	}
 }
 
