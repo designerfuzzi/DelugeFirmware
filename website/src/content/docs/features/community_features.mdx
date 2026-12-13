@@ -1379,6 +1379,8 @@ Note: these settings are saved to `SETTINGS/CommunityFeatures.XML` on your SD ca
   - With the "7SEG" mode, the deluge will boot with the emulated display.
   - This option is technically available also on deluge with 7SEG hardware. But as you need an external display to
     render the OLED screen, it is of more limited use.
+  - Bribeluge: Glass's OLED view doesn't use this swap. On a 7SEG Deluge the hardware 7SEG keeps running and the
+    OLED picture is rendered for Glass only (display SysEx sub-mode 05), so the Deluge's own display never goes dark.
 - `KB View Sidebar Menu Exit (EXIT)` <Badge text="c1.1" variant="tip" />
   - When On, while in the `SETTINGS` or `SOUND` menu of `KEYBOARD VIEW`, pressing the top left sidebar pad will immediately exit the menu.
 - `Launch Event Playhead (PLAY)` <Badge text="c1.2" variant="tip" />
