@@ -1046,6 +1046,18 @@ struct KnobDef {
 	KnobRule rule = KnobRule::ALWAYS;
 };
 namespace P = deluge::modulation::params;
+
+/// A sound saved before the delay had its own feedback has its feedback following the amount (the file's single
+/// delay knob). Glass shows the amount there, as the feedback menu does
+int32_t unpatchedShown(UnpatchedParamSet* unpatched, PatchedParamSet* patched, int32_t param) {
+	const int32_t value = unpatched->getValue(param);
+	if (param == P::UNPATCHED_DELAY_FEEDBACK && value == ModControllableAudio::kDelayFeedbackFollowsAmount
+	    && patched != nullptr) {
+		return patched->getValue(P::GLOBAL_DELAY_FEEDBACK);
+	}
+	return value;
+}
+
 constexpr KnobDef kKnobs[] = {
     {2, 0, 0, false, P::LOCAL_OSC_A_VOLUME, "Osc1 level", KnobRule::NOT_RINGMOD},
     {3, 0, 0, false, P::LOCAL_OSC_B_VOLUME, "Osc2 level", KnobRule::NOT_RINGMOD},
@@ -1271,7 +1283,8 @@ int32_t buildParams(uint8_t* out) {
 		if (knob.unpatched ? unpatched == nullptr : patched == nullptr) {
 			continue;
 		}
-		const int32_t value = knob.unpatched ? unpatched->getValue(knob.param) : patched->getValue(knob.param);
+		const int32_t value =
+		    knob.unpatched ? unpatchedShown(unpatched, patched, knob.param) : patched->getValue(knob.param);
 		const bool pan = !knob.unpatched && knob.param == P::LOCAL_PAN;
 		// Start offset shows -512 to 512, as its menu (sample::StartOffset)
 		const int32_t shown = offset ? (value >> 22)
@@ -1787,7 +1800,7 @@ void readPanel(Sound* sound, ParamManagerForTimeline* params, int32_t* v) {
 	v[PANEL_REVERB] = panelFromStandard(patched->getValue(P::GLOBAL_REVERB_AMOUNT));
 	UnpatchedParamSet* unpatched = params->getUnpatchedParamSet();
 	auto fromUnpatched = [&](int32_t param) {
-		return unpatched != nullptr ? panelFromStandard(unpatched->getValue(param)) : 0;
+		return unpatched != nullptr ? panelFromStandard(unpatchedShown(unpatched, patched, param)) : 0;
 	};
 	v[PANEL_CRUSH] = fromUnpatched(P::UNPATCHED_BITCRUSHING);
 	v[PANEL_DECI] = fromUnpatched(P::UNPATCHED_SAMPLE_RATE_REDUCTION);
@@ -1882,6 +1895,24 @@ ModelStackWithThreeMainThings* panelModelStack(void* memory, Sound* sound, Param
 	return setupModelStackWithThreeMainThingsIncludingNoteRow(memory, currentSong, clip, rowIndex, row, sound, params);
 }
 
+/// Before Glass moves the delay amount of a sound whose feedback follows it, the feedback takes the amount's
+/// value as its own: nothing changes in what you hear, and from then on the amount moves only the amount
+/// Each get...AutoParamFromId builds on the same model stack memory, so the amount's value is read before the
+/// feedback is fetched: holding both at once leaves both pointing at the last one
+void splitDelayFeedback(ModelStackWithThreeMainThings* modelStack) {
+	ModelStackWithAutoParam* amount = modelStack->getPatchedAutoParamFromId(P::GLOBAL_DELAY_FEEDBACK);
+	if (amount == nullptr || amount->autoParam == nullptr) {
+		return;
+	}
+	const int32_t amountValue = amount->autoParam->getCurrentValue();
+	ModelStackWithAutoParam* feedback = modelStack->getUnpatchedAutoParamFromId(P::UNPATCHED_DELAY_FEEDBACK);
+	if (feedback == nullptr || feedback->autoParam == nullptr
+	    || feedback->autoParam->getCurrentValue() != ModControllableAudio::kDelayFeedbackFollowsAmount) {
+		return;
+	}
+	feedback->autoParam->setCurrentValueInResponseToUserInput(amountValue, feedback);
+}
+
 void setUnpatched(ModelStackWithThreeMainThings* modelStack, int32_t param, int32_t value) {
 	ModelStackWithAutoParam* withParam = modelStack->getUnpatchedAutoParamFromId(param);
 	if (withParam->autoParam != nullptr && withParam->autoParam->getCurrentValue() != value) {
@@ -1892,6 +1923,10 @@ void setUnpatched(ModelStackWithThreeMainThings* modelStack, int32_t param, int3
 void setPatched(ModelStackWithThreeMainThings* modelStack, int32_t param, int32_t value) {
 	ModelStackWithAutoParam* withParam = modelStack->getPatchedAutoParamFromId(param);
 	if (withParam->autoParam != nullptr && withParam->autoParam->getCurrentValue() != value) {
+		if (param == P::GLOBAL_DELAY_FEEDBACK) {
+			splitDelayFeedback(modelStack);
+			withParam = modelStack->getPatchedAutoParamFromId(param); // The model stack is reused
+		}
 		withParam->autoParam->setCurrentValueInResponseToUserInput(value, withParam);
 	}
 }
@@ -2269,7 +2304,7 @@ void readBrophetPanel(Sound* sound, ParamManagerForTimeline* params, int32_t* v)
 			pos = panelFromStandard(patched->getValue(c.param));
 			break;
 		case BKind::UNPATCHED:
-			pos = unpatched != nullptr ? panelFromStandard(unpatched->getValue(c.param)) : 0;
+			pos = unpatched != nullptr ? panelFromStandard(unpatchedShown(unpatched, patched, c.param)) : 0;
 			break;
 		case BKind::CONTROL:
 			pos = panelFromControl(patched->getValue(deluge::dsp::drum_synth::kDrumControlParams[c.param]));
@@ -3215,7 +3250,7 @@ int32_t readControl(Sound* sound, ParamManagerForTimeline* params, const DrumPan
 				pos = unpatched != nullptr ? std::clamp<int32_t>(unpatched->getValue(c.param) >> 17, 0, kPanelMax) : 0;
 				break;
 			}
-			pos = unpatched != nullptr ? panelFromStandard(unpatched->getValue(c.param)) : 0;
+			pos = unpatched != nullptr ? panelFromStandard(unpatchedShown(unpatched, patched, c.param)) : 0;
 			break;
 		case DKind::MOD_TRANSPOSE:
 			pos = transposeToPanel(sound->modulatorTranspose[c.param]);
@@ -4110,7 +4145,7 @@ void readWavePanel(Sound* sound, ParamManagerForTimeline* params, int32_t* v) {
 			pos = panelFromStandard(patched->getValue(c.param));
 			break;
 		case WKind::UNPATCHED:
-			pos = unpatched != nullptr ? panelFromStandard(unpatched->getValue(c.param)) : 0;
+			pos = unpatched != nullptr ? panelFromStandard(unpatchedShown(unpatched, patched, c.param)) : 0;
 			break;
 		case WKind::CABLE_BI:
 			pos = panelFromBipolarAmount(cableAmount(cables, c.source, c.param), kWavePosCableMax);
