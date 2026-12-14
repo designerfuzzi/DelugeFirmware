@@ -249,7 +249,6 @@
 #include "gui/menu_item/unpatched_param.h"
 #include "gui/menu_item/unpatched_param/pan.h"
 #include "gui/menu_item/usb/audio.h"
-#include "gui/menu_item/usb/routing.h"
 #include "gui/menu_item/voice/pan_spread.h"
 #include "gui/menu_item/voice/polyphony.h"
 #include "gui/menu_item/voice/portamento.h"
@@ -1175,17 +1174,15 @@ PLACE_SDRAM_BSS Submenu recordSubmenu{
 PLACE_SDRAM_BSS sample::browser_preview::Mode sampleBrowserPreviewModeMenu{STRING_FOR_SAMPLE_PREVIEW};
 
 PLACE_SDRAM_BSS flash::Status flashStatusMenu{STRING_FOR_PLAY_CURSOR};
-PLACE_SDRAM_BSS usb::Mode usbAudioModeMenu{STRING_FOR_MODE, STRING_FOR_USB_AUDIO};
+PLACE_SDRAM_BSS usb::Audio usbAudioEnabledMenu{STRING_FOR_ENABLED, STRING_FOR_USB_AUDIO};
 PLACE_SDRAM_BSS usb::DirectMonitoring usbAudioInputMenu{STRING_FOR_INPUT, STRING_FOR_USB_INPUT};
 PLACE_SDRAM_BSS usb::OutputSource usbAudioOutputMenu{STRING_FOR_OUTPUT, STRING_FOR_USB_OUTPUT};
-PLACE_SDRAM_BSS usb::Compensation usbAudioCompensationMenu{STRING_FOR_USB_COMPENSATION, STRING_FOR_USB_COMPENSATION};
 PLACE_SDRAM_BSS Submenu usbAudioMenu{
     STRING_FOR_USB_AUDIO,
     {
-        &usbAudioModeMenu,
+        &usbAudioEnabledMenu,
         &usbAudioInputMenu,
         &usbAudioOutputMenu,
-        &usbAudioCompensationMenu,
     },
 };
 
@@ -2790,18 +2787,6 @@ PLACE_SDRAM_BSS Submenu soundEditorRootActionsMenu{
     {&editNameMenu, &sample0RecorderMenu, &sample1RecorderMenu},
 };
 
-// USB multitrack routing, per track: where it goes over USB, and whether it stays in the Deluge's own outputs
-PLACE_SDRAM_BSS usb::Send usbSendMenu{STRING_FOR_USB_SEND, STRING_FOR_USB_SEND};
-PLACE_SDRAM_BSS usb::Main usbMainMenu{STRING_FOR_USB_MAIN, STRING_FOR_USB_MAIN};
-PLACE_SDRAM_BSS usb::RoutingSubmenu usbRoutingMenu{
-    STRING_FOR_USB_AUDIO,
-    STRING_FOR_USB_AUDIO,
-    {
-        &usbSendMenu,
-        &usbMainMenu,
-    },
-};
-
 PLACE_SDRAM_BSS Submenu soundEditorRootDrumActionsMenu{
     STRING_FOR_ACTIONS,
     {&drumNameEditMenu, &sample0RecorderMenu, &sample1RecorderMenu},
@@ -2842,7 +2827,6 @@ PLACE_SDRAM_BSS Submenu soundEditorRootMenu{
         &monoSequencerMenu,
         &monoGateMenu,
         &outputMidiSubmenu,
-        &usbRoutingMenu,
         &linkClipsMenu,
     },
 };
@@ -3057,7 +3041,6 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuAudioClip{
         &audioClipSampleMenu,
         &audioClipAttackMenu,
         &priorityMenu,
-        &usbRoutingMenu,
         &linkClipsMenu,
     },
 };
@@ -3209,7 +3192,6 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuKitGlobalFX{
         &globalFiltersMenu,
         &kitFXMenu,
         &globalSidechainMenu,
-        &usbRoutingMenu,
         &linkClipsMenu,
     },
 };
