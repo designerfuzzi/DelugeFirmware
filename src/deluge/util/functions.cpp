@@ -1280,6 +1280,14 @@ AudioInputChannel stringToInputChannel(char const* string) {
 	else if (!strcmp(string, "usb2") || !strcmp(string, "usb34")) {
 		return AudioInputChannel::USB_2;
 	}
+	// Songs from the USB Audio 1.0 firmware, which also had single channels: each becomes the pair it's in (as
+	// Bribeluge v1.55-v1.76 read them). Its "usb2" (channel 2) can't be told from the community's, which wins
+	else if (!strcmp(string, "usb12") || !strcmp(string, "usb1")) {
+		return AudioInputChannel::USB;
+	}
+	else if (!strcmp(string, "usb3") || !strcmp(string, "usb4")) {
+		return AudioInputChannel::USB_2;
+	}
 	else if (!strcmp(string, "mix")) {
 		return AudioInputChannel::MIX;
 	}
