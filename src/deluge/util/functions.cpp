@@ -1276,7 +1276,8 @@ AudioInputChannel stringToInputChannel(char const* string) {
 	else if (!strcmp(string, "usb")) {
 		return AudioInputChannel::USB;
 	}
-	else if (!strcmp(string, "usb2")) {
+	// "usb34": Bribeluge v1.55-v1.76's name for the same input
+	else if (!strcmp(string, "usb2") || !strcmp(string, "usb34")) {
 		return AudioInputChannel::USB_2;
 	}
 	else if (!strcmp(string, "mix")) {

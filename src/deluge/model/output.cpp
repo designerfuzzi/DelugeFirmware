@@ -363,6 +363,18 @@ bool Output::readTagFromFile(Deserializer& reader, char const* tagName) {
 		usbBus_ = (bus >= 0 && bus <= deluge::usb_audio::kNumTrackBuses) ? bus : 0;
 	}
 
+	// Bribeluge v1.55-v1.76 routing (bits: 1 main, 2-256 channels 1-8, 512-4096 pairs 1-2 to 7-8). Read only, never
+	// written: a track sent to channels 3-8 goes to the bus that carries them; channels 1-2 are the main mix now
+	else if (!strcmp(tagName, "usbRouting")) {
+		int32_t const route = reader.readTagOrAttributeValueInt();
+		for (int32_t channel = 3; channel <= 8; channel++) {
+			if ((route & (1 << channel)) || (route & (1 << (9 + (channel - 1) / 2)))) {
+				usbBus_ = (channel - 1) / 2;
+				break;
+			}
+		}
+	}
+
 	else if (!strcmp(tagName, "linkClips")) {
 		linkClips = reader.readTagOrAttributeValueInt() != 0;
 	}
