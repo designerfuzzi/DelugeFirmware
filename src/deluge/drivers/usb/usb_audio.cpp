@@ -53,41 +53,6 @@ uint8_t compensationMs = 0;
 
 namespace {
 
-/// Interrupts don't save the VFP/NEON registers: the IRQ entry (irqfiq_handler.S) pushes only r0-r3, r12 and lr. This
-/// file's interrupt code does use them - memcpy moves audio with vld1/vst1 on d0 and up, and the compiler vectorises
-/// loops - so without this, a USB interrupt landing mid-render overwrote registers the interrupted audio code was
-/// working in, and a filter or reverb fed one garbage value could blow up and pin the Deluge's outputs at full scale
-/// (multitrack copies twice the bytes per USB frame, so it hit there). Every entry point that runs in an interrupt
-/// holds one of these: it saves what AAPCS lets a call clobber (d0-d7, d16-d31, FPSCR) and puts it back on the way out.
-/// d8-d15 are callee-saved, so anything that uses them restores them itself.
-class InterruptFpuSave {
-public:
-	[[gnu::always_inline]] InterruptFpuSave() {
-		asm volatile("vstmia %1, {d0-d7}\n\t"
-		             "vstmia %2, {d16-d31}\n\t"
-		             "vmrs %0, fpscr"
-		             : "=r"(fpscr_)
-		             : "r"(low_), "r"(high_)
-		             : "memory");
-	}
-	[[gnu::always_inline]] ~InterruptFpuSave() {
-		asm volatile("vmsr fpscr, %0\n\t"
-		             "vldmia %1, {d0-d7}\n\t"
-		             "vldmia %2, {d16-d31}"
-		             :
-		             : "r"(fpscr_), "r"(low_), "r"(high_)
-		             : "memory", "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d16", "d17", "d18", "d19", "d20",
-		               "d21", "d22", "d23", "d24", "d25", "d26", "d27", "d28", "d29", "d30", "d31");
-	}
-	InterruptFpuSave(const InterruptFpuSave&) = delete;
-	InterruptFpuSave& operator=(const InterruptFpuSave&) = delete;
-
-private:
-	uint64_t low_[8];
-	uint64_t high_[16];
-	uint32_t fpscr_;
-};
-
 // Pipe 1 (from host) is read through D1FIFO by DMA channel 1; pipe 2 (to host) is written through D0FIFO by channel 0
 constexpr uint16_t kPipeFromHost = USB_CFG_PAUDIO_ISO_OUT;
 constexpr uint16_t kPipeToHost = USB_CFG_PAUDIO_ISO_IN;
@@ -409,16 +374,6 @@ void toHostDmaComplete(uint32_t) {
 	toHostDmaBusy = false;
 }
 
-// The DMA-complete interrupts' entry points
-[[gnu::noinline]] void toHostDmaInterrupt(uint32_t sense) {
-	InterruptFpuSave saved;
-	toHostDmaComplete(sense);
-}
-[[gnu::noinline]] void fromHostDmaInterrupt(uint32_t sense) {
-	InterruptFpuSave saved;
-	fromHostDmaComplete(sense);
-}
-
 void setUpInterrupts() {
 	if (interruptsSetUp) {
 		return;
@@ -427,8 +382,8 @@ void setUpInterrupts() {
 	                   reinterpret_cast<uint32_t>(toHostStaging) + sizeof(toHostStaging));
 	v7_dma_flush_range(reinterpret_cast<uint32_t>(fromHostStaging),
 	                   reinterpret_cast<uint32_t>(fromHostStaging) + sizeof(fromHostStaging));
-	setupAndEnableInterrupt(toHostDmaInterrupt, INTC_ID_DMAINT0 + USB_AUDIO_TX_DMA_CHANNEL, kInterruptPriority);
-	setupAndEnableInterrupt(fromHostDmaInterrupt, INTC_ID_DMAINT0 + USB_AUDIO_RX_DMA_CHANNEL, kInterruptPriority);
+	setupAndEnableInterrupt(toHostDmaComplete, INTC_ID_DMAINT0 + USB_AUDIO_TX_DMA_CHANNEL, kInterruptPriority);
+	setupAndEnableInterrupt(fromHostDmaComplete, INTC_ID_DMAINT0 + USB_AUDIO_RX_DMA_CHANNEL, kInterruptPriority);
 	interruptsSetUp = true;
 }
 
@@ -759,7 +714,7 @@ extern "C" bool usbAudioMultitrackActive(void) {
 	return multitrack;
 }
 
-[[gnu::noinline]] static void usbAudioSetInterfaceImpl(uint16_t interfaceNumber, uint16_t alternateSetting) {
+extern "C" void usbAudioSetInterface(uint16_t interfaceNumber, uint16_t alternateSetting) {
 	if (!active) {
 		return; // MIDI-only configuration - interface numbers don't mean the same
 	}
@@ -785,12 +740,7 @@ extern "C" bool usbAudioMultitrackActive(void) {
 	}
 }
 
-extern "C" void usbAudioSetInterface(uint16_t interfaceNumber, uint16_t alternateSetting) {
-	InterruptFpuSave saved;
-	usbAudioSetInterfaceImpl(interfaceNumber, alternateSetting);
-}
-
-[[gnu::noinline]] static void usbAudioStopAllImpl(void) {
+extern "C" void usbAudioStopAll(void) {
 	if (fromHostStreaming) {
 		stopFromHost();
 	}
@@ -799,12 +749,7 @@ extern "C" void usbAudioSetInterface(uint16_t interfaceNumber, uint16_t alternat
 	}
 }
 
-extern "C" void usbAudioStopAll(void) {
-	InterruptFpuSave saved;
-	usbAudioStopAllImpl();
-}
-
-[[gnu::noinline]] static uint16_t usbAudioHandleBrdyImpl(uint16_t pipeBits) {
+extern "C" uint16_t usbAudioHandleBrdy(uint16_t pipeBits) {
 	uint16_t ours = pipeBits & kPipeBits;
 	if (ours) {
 		USB200.BRDYSTS = (uint16_t)~ours;
@@ -817,12 +762,7 @@ extern "C" void usbAudioStopAll(void) {
 	return ours;
 }
 
-extern "C" uint16_t usbAudioHandleBrdy(uint16_t pipeBits) {
-	InterruptFpuSave saved;
-	return usbAudioHandleBrdyImpl(pipeBits);
-}
-
-[[gnu::noinline]] static void usbAudioHandleSofImpl(void) {
+extern "C" void usbAudioHandleSof(void) {
 	serviceFromHost();
 
 	if (!toHostStreaming) {
@@ -877,11 +817,6 @@ extern "C" uint16_t usbAudioHandleBrdy(uint16_t pipeBits) {
 	startDma(USB_AUDIO_TX_DMA_CHANNEL, reinterpret_cast<uint32_t>(toHostStaging),
 	         reinterpret_cast<uint32_t>(&USB200.D0FIFO.UINT32), toHostDmaBytes);
 	USB200.D0FIFOSEL |= USB_DREQE;
-}
-
-extern "C" void usbAudioHandleSof(void) {
-	InterruptFpuSave saved;
-	usbAudioHandleSofImpl();
 }
 
 /*********************************************************************************************************************
