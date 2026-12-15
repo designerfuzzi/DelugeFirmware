@@ -18,6 +18,7 @@
 #include "gui/menu_item/drum_synth/editor.h"
 #include "gui/colour/palette.h"
 #include "gui/l10n/l10n.h"
+#include "gui/menu_item/drum_synth/param.h"
 #include "gui/menu_item/enumeration.h"
 #include "gui/menu_item/number.h"
 #include "gui/menu_item/selection.h"
@@ -72,7 +73,15 @@ RGB scaled(RGB colour, int32_t shift) {
 
 /// A choice with up to one option per row is drawn as a single lit pad; anything else as a level meter
 bool isDot(const Column& column, int32_t optionCount) {
-	return column.kind == Column::Kind::CHOICE && optionCount <= kRows;
+	return column.kind != Column::Kind::NUMBER && optionCount <= kRows;
+}
+
+/// A CHOICE or SWITCH column's option names
+deluge::vector<std::string_view> optionsOf(const Column& column, Selection::OptType type) {
+	if (column.kind == Column::Kind::SWITCH) {
+		return static_cast<SwitchParam*>(column.item)->options(type);
+	}
+	return static_cast<Selection*>(column.item)->getOptions(type);
 }
 
 } // namespace
@@ -113,10 +122,38 @@ void Editor::writeColumn(const Column& column, int32_t value) {
 
 // Session ------------------------------------------------------------------------------------------------------------
 
+namespace {
+/// A sound whose osc (1, else 2) is a BRIBERSAW or a CHIP, as their pads see it: which, or SAW for neither
+OscType bribeOscType(const Sound* sound) {
+	if (sound->getSynthMode() != SynthMode::SUBTRACTIVE && sound->getSynthMode() != SynthMode::RINGMOD) {
+		return OscType::SAW;
+	}
+	for (const auto& source : sound->sources) {
+		if (source.oscType == OscType::BRIBERSAW || source.oscType == OscType::CHIP) {
+			return source.oscType;
+		}
+	}
+	return OscType::SAW;
+}
+} // namespace
+
 Editor::Layout Editor::layout() const {
 	const Sound* sound = soundEditor.currentSound;
 	if (sound == nullptr) {
 		return {};
+	}
+	if (sound->isTb303()) {
+		return layouts_[14];
+	}
+	if (sound->sources[0].oscType != OscType::DRUM_SYNTH) {
+		switch (bribeOscType(sound)) {
+		case OscType::BRIBERSAW:
+			return layouts_[15];
+		case OscType::CHIP:
+			return layouts_[16];
+		default:
+			return {};
+		}
 	}
 	const Engine engine = sound->sources[0].drumPatch().engine();
 	if (deluge::dsp::drum_synth::isTribe(engine)) {
@@ -149,15 +186,89 @@ Editor::Layout Editor::layout() const {
 	return layouts_[util::to_underlying(engine)];
 }
 
-void Editor::clampSelectedColumn() {
+bool Editor::usable(const Column& column) {
+	return column.item != nullptr
+	       && column.item->isRelevant(soundEditor.currentModControllable, soundEditor.currentSourceIndex);
+}
+
+bool Editor::bipolar(const Column& column) {
+	return column.kind == Column::Kind::NUMBER && padLow(column) < 0 && padHigh(column) > 0
+	       && column.displayDivisor == 1;
+}
+
+int32_t Editor::numPages() const {
 	const int32_t size = static_cast<int32_t>(layout().size());
+	return std::max<int32_t>((size + kDisplayWidth - 1) / kDisplayWidth, 1);
+}
+
+int32_t Editor::stepColumn(int32_t from, int32_t direction) const {
+	const Layout columns = layout();
+	for (int32_t c = from + direction; c >= 0 && c < static_cast<int32_t>(columns.size()); c += direction) {
+		if (usable(columns[c])) {
+			return c;
+		}
+	}
+	return from;
+}
+
+int32_t Editor::firstUsableOn(int32_t onPage) const {
+	const Layout columns = layout();
+	const int32_t end = std::min<int32_t>((onPage + 1) * kDisplayWidth, static_cast<int32_t>(columns.size()));
+	for (int32_t c = onPage * kDisplayWidth; c < end; c++) {
+		if (usable(columns[c])) {
+			return c;
+		}
+	}
+	return -1;
+}
+
+void Editor::clampSelectedColumn() {
+	const Layout columns = layout();
+	const int32_t size = static_cast<int32_t>(columns.size());
 	selectedColumn_ = std::clamp<int32_t>(selectedColumn_, 0, std::max<int32_t>(size - 1, 0));
+	if (size > 0 && !usable(columns[selectedColumn_])) {
+		// Onto the nearest usable column: on, else back
+		const int32_t next = stepColumn(selectedColumn_, 1);
+		selectedColumn_ = (next != selectedColumn_) ? next : stepColumn(selectedColumn_, -1);
+	}
+}
+
+std::string_view Editor::columnName(const Column& column) {
+	if (column.label != l10n::String::EMPTY_STRING) {
+		return l10n::getView(column.label);
+	}
+	return column.item->getName();
 }
 
 bool Editor::isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const {
 	// Sound menus are only ever opened on a Sound
 	const auto* sound = static_cast<const Sound*>(modControllable);
-	return sound != nullptr && sound->sources[0].oscType == OscType::DRUM_SYNTH;
+	if (sound == nullptr) {
+		return false;
+	}
+	return sound->sources[0].oscType == OscType::DRUM_SYNTH || sound->isTb303() || bribeOscType(sound) != OscType::SAW;
+}
+
+MenuItem* Editor::selectButtonPress() {
+	const Sound* sound = soundEditor.currentSound;
+	if (sound != nullptr && sound->isTb303()) {
+		return tb303Menu_;
+	}
+	if (sound != nullptr && sound->sources[0].oscType != OscType::DRUM_SYNTH) {
+		return NO_NAVIGATION; // BRIBERSAW and CHIP: their settings are in the oscillator menus
+	}
+	return fullMenu_;
+}
+
+std::string_view Editor::getName() const {
+	const Sound* sound = soundEditor.currentSound;
+	if (sound != nullptr
+	    && (sound->sources[0].oscType != OscType::DRUM_SYNTH
+	        || deluge::dsp::drum_synth::isSynthEngine(sound->sources[0].drumPatch().engine())
+	        || deluge::dsp::drum_synth::isRings(sound->sources[0].drumPatch().engine()))) {
+		return l10n::getView(l10n::String::STRING_FOR_SYNTH_EDITOR);
+	}
+	return MenuItem::getName();
 }
 
 std::string_view Editor::getTitle() const {
@@ -165,6 +276,12 @@ std::string_view Editor::getTitle() const {
 	const Sound* sound = soundEditor.currentSound;
 	if (sound == nullptr) {
 		return l10n::getView(STRING_FOR_DRUM_SYNTH);
+	}
+	if (sound->isTb303()) {
+		return l10n::getView(STRING_FOR_TB303);
+	}
+	if (sound->sources[0].oscType != OscType::DRUM_SYNTH) {
+		return l10n::getView(bribeOscType(sound) == OscType::CHIP ? STRING_FOR_CHIP : STRING_FOR_BRIBERSAW);
 	}
 	const Engine engine = sound->sources[0].drumPatch().engine();
 	if (deluge::dsp::drum_synth::isCyc(engine)) {
@@ -203,7 +320,7 @@ std::string_view Editor::getTitle() const {
 
 void Editor::beginSession(MenuItem* navigatedBackwardFrom) {
 	clampSelectedColumn();
-	// SCALE and CROSS SCREEN step through the controls: lit, as on the OLED's menu pages
+	// SCALE and CROSS SCREEN step through the controls (or pages): lit, as on the OLED's menu pages
 	const bool hasColumns = layout().size() > 1;
 	indicator_leds::setLedState(IndicatorLED::SCALE_MODE, hasColumns);
 	indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, hasColumns);
@@ -239,16 +356,29 @@ void Editor::changed() {
 
 void Editor::padAction(int32_t x, int32_t y) {
 	const Layout columns = layout();
-	if (x < 0 || x >= static_cast<int32_t>(columns.size()) || y < 0 || y >= kRows) {
+	clampSelectedColumn();
+	const int32_t index = page() * kDisplayWidth + x;
+	if (x < 0 || x >= kDisplayWidth || index >= static_cast<int32_t>(columns.size()) || y < 0 || y >= kRows) {
 		return;
 	}
-	selectedColumn_ = x;
-	const Column& column = columns[x];
+	const Column& column = columns[index];
+	if (!usable(column)) {
+		return;
+	}
+	selectedColumn_ = index;
 
 	const int32_t low = padLow(column);
 	const int32_t high = padHigh(column);
 	int32_t value;
-	if (isDot(column, high - low + 1)) {
+	if (bipolar(column)) {
+		// Rows 0-3 below 0, 4-7 above, the outer row at the end. The pad at the end of the bar now takes it to 0.
+		const int32_t half = kRows / 2;
+		value = (y >= half) ? high * (y - half + 1) / half : low * (half - y) / half;
+		if (value == readColumn(column)) {
+			value = 0;
+		}
+	}
+	else if (isDot(column, high - low + 1)) {
 		if (y > high - low) {
 			readValueAgain(); // Off the end of the options: just select the column
 			uiNeedsRendering(&soundEditor, 0xFFFFFFFF, 0);
@@ -270,6 +400,9 @@ void Editor::selectEncoderAction(int32_t offset) {
 	}
 	clampSelectedColumn();
 	const Column& column = columns[selectedColumn_];
+	if (!usable(column)) {
+		return;
+	}
 	writeColumn(column, readColumn(column) + offset * column.step);
 	changed();
 }
@@ -279,13 +412,20 @@ void Editor::horizontalEncoderAction(int32_t offset) {
 	if (size == 0) {
 		return;
 	}
-	selectedColumn_ = std::clamp<int32_t>(selectedColumn_ + offset, 0, size - 1);
+	clampSelectedColumn();
+	for (int32_t i = std::abs(offset); i > 0; i--) {
+		selectedColumn_ = stepColumn(selectedColumn_, offset > 0 ? 1 : -1);
+	}
 	showSelectedColumn();
 }
 
 void Editor::showSelectedColumn() {
+	const Layout columns = layout();
+	if (columns.empty() || !usable(columns[selectedColumn_])) {
+		return;
+	}
 	if (display->have7SEG()) {
-		display->displayPopup(std::string{layout()[selectedColumn_].item->getName()}.c_str());
+		display->displayPopup(std::string{columnName(columns[selectedColumn_])}.c_str());
 	}
 	uiNeedsRendering(&soundEditor, 0xFFFFFFFF, 0);
 	readValueAgain();
@@ -296,10 +436,30 @@ ActionResult Editor::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 	// With SHIFT held the grid is the shortcut pads' and the buttons keep their own jobs
 	if ((b == SCALE_MODE || b == CROSS_SCREEN_EDIT) && !Buttons::isShiftButtonPressed()) {
 		const int32_t size = static_cast<int32_t>(layout().size());
-		if (on && size > 1) {
+		if (on && size > kDisplayWidth) {
+			// Paged: flip a page, rounding the ends, onto its first column the sound uses
+			clampSelectedColumn();
+			const int32_t pages = numPages();
+			int32_t to = page();
+			for (int32_t tries = 0; tries < pages; tries++) {
+				to = (to + ((b == CROSS_SCREEN_EDIT) ? 1 : pages - 1)) % pages;
+				if (const int32_t first = firstUsableOn(to); first >= 0) {
+					selectedColumn_ = first;
+					break;
+				}
+			}
+			showSelectedColumn();
+		}
+		else if (on && size > 1) {
 			// Round the ends, as the OLED's menu pages go
 			clampSelectedColumn();
-			selectedColumn_ = (selectedColumn_ + ((b == CROSS_SCREEN_EDIT) ? 1 : size - 1)) % size;
+			const int32_t from = selectedColumn_;
+			for (int32_t tries = 0; tries < size; tries++) {
+				selectedColumn_ = (selectedColumn_ + ((b == CROSS_SCREEN_EDIT) ? 1 : size - 1)) % size;
+				if (usable(layout()[selectedColumn_]) || selectedColumn_ == from) {
+					break;
+				}
+			}
 			showSelectedColumn();
 		}
 		return ActionResult::DEALT_WITH;
@@ -313,19 +473,23 @@ void Editor::renderPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBar
                         uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) {
 	const Layout columns = layout();
 	clampSelectedColumn();
+	const int32_t first = page() * kDisplayWidth;
 
 	for (int32_t x = 0; x < kDisplayWidth; x++) {
-		const bool used = x < static_cast<int32_t>(columns.size());
+		const int32_t index = first + x;
+		const bool used = index < static_cast<int32_t>(columns.size()) && usable(columns[index]);
 		RGB lit = colours::black;
 		RGB unlit = colours::black;
 		int32_t level = -1;
 		int32_t optionCount = 0;
 		bool dot = false;
+		bool twoWay = false;
+		int32_t signedLevel = 0;
 
 		if (used) {
-			const Column& column = columns[x];
+			const Column& column = columns[index];
 			const RGB base = groupColour(column.group);
-			const bool selected = (x == selectedColumn_);
+			const bool selected = (index == selectedColumn_);
 			lit = selected ? base : scaled(base, 1);
 			unlit = scaled(base, selected ? 3 : 4);
 
@@ -334,7 +498,13 @@ void Editor::renderPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBar
 			const int32_t value = readColumn(column);
 			optionCount = high - low + 1;
 			dot = isDot(column, optionCount);
-			if (dot) {
+			twoWay = bipolar(column);
+			if (twoWay) {
+				// Rows from the middle: up for above 0, down for below
+				const int32_t half = kRows / 2;
+				signedLevel = (value > 0) ? (value * half + high - 1) / high : -((value * half + low + 1) / low);
+			}
+			else if (dot) {
 				level = value - low;
 			}
 			else if (high > low) {
@@ -349,7 +519,13 @@ void Editor::renderPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBar
 			}
 			RGB colour = colours::black;
 			if (used) {
-				if (dot) {
+				if (twoWay) {
+					const int32_t half = kRows / 2;
+					const bool on = (signedLevel > 0 && y >= half && y < half + signedLevel)
+					                || (signedLevel < 0 && y < half && y >= half + signedLevel);
+					colour = on ? lit : unlit;
+				}
+				else if (dot) {
 					colour = (y == level) ? lit : ((y < optionCount) ? unlit : colours::black);
 				}
 				else {
@@ -372,25 +548,42 @@ void Editor::drawPixelsForOled() {
 	}
 	clampSelectedColumn();
 	const Column& column = columns[selectedColumn_];
+	if (!usable(column)) {
+		return;
+	}
 	const int32_t value = readColumn(column);
 
 	auto& canvas = OLED::main;
 	const int32_t nameY = OLED_MAIN_TOPMOST_PIXEL + 15;
-	canvas.drawString(column.item->getTitle(), 0, nameY, kTextSpacingX, kTextSpacingY, 0, OLED_MAIN_WIDTH_PIXELS - 30);
+	const std::string_view name =
+	    (column.label != l10n::String::EMPTY_STRING) ? l10n::getView(column.label) : column.item->getTitle();
+	canvas.drawString(name, 0, nameY, kTextSpacingX, kTextSpacingY, 0, OLED_MAIN_WIDTH_PIXELS - 42);
 
-	// Column number, so you can find it on the grid
-	char position[8];
-	intToString(selectedColumn_ + 1, position, 1);
-	strcat(position, "/");
-	char total[4];
-	intToString(static_cast<int32_t>(columns.size()), total, 1);
-	strcat(position, total);
+	// Where it is on the grid: the column, or the page and column when it has pages
+	char position[12];
+	char number[4];
+	position[0] = 0;
+	if (columns.size() > kDisplayWidth) {
+		strcat(position, "P");
+		intToString(page() + 1, number, 1);
+		strcat(position, number);
+		strcat(position, " ");
+		intToString(selectedColumn_ % kDisplayWidth + 1, number, 1);
+		strcat(position, number);
+	}
+	else {
+		intToString(selectedColumn_ + 1, number, 1);
+		strcat(position, number);
+		strcat(position, "/");
+		intToString(static_cast<int32_t>(columns.size()), number, 1);
+		strcat(position, number);
+	}
 	canvas.drawString(position, OLED_MAIN_WIDTH_PIXELS - static_cast<int32_t>(strlen(position)) * kTextSpacingX, nameY,
 	                  kTextSpacingX, kTextSpacingY);
 
 	const int32_t valueY = nameY + kTextSpacingY + 3;
-	if (column.kind == Column::Kind::CHOICE) {
-		auto options = static_cast<Selection*>(column.item)->getOptions(Selection::OptType::FULL);
+	if (column.kind != Column::Kind::NUMBER) {
+		auto options = optionsOf(column, Selection::OptType::FULL);
 		const auto option = options[std::clamp<int32_t>(value, 0, static_cast<int32_t>(options.size()) - 1)];
 		canvas.drawString(option, 0, valueY, kTextBigSpacingX, kTextBigSizeY);
 	}
@@ -420,9 +613,12 @@ void Editor::drawValue() {
 	}
 	clampSelectedColumn();
 	const Column& column = columns[selectedColumn_];
+	if (!usable(column)) {
+		return;
+	}
 	const int32_t value = readColumn(column);
-	if (column.kind == Column::Kind::CHOICE) {
-		auto options = static_cast<Selection*>(column.item)->getOptions(Selection::OptType::SHORT);
+	if (column.kind != Column::Kind::NUMBER) {
+		auto options = optionsOf(column, Selection::OptType::SHORT);
 		const auto option = options[std::clamp<int32_t>(value, 0, static_cast<int32_t>(options.size()) - 1)];
 		display->setText(option);
 	}

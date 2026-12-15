@@ -2099,23 +2099,22 @@ RGB padGuidesPulseColour(const PadGuidesGlowState& state, RGB base, bool alt = f
 }
 
 /// Whether a pad holds one of a Pad Guides sound's controls: a drum synth's layout pads, a 303's or a BRIBERSAW's.
-/// alt is set for the pads that glow the second colour: Shikaka Piranha's, and BRIBERSAW's own settings
+/// A Bribe synth's pads all glow the one colour (Shikaka Piranha's and BRIBERSAW's own settings too), so alt stays off
 bool padGuidesPad(const Sound* sound, const PadGuidesGlowState& state, int32_t x, int32_t y, bool* alt) {
 	*alt = false;
 	if (state.tb303) {
-		*alt = tb303ShikakaPad(x, y);
 		return tb303ShortcutAt(x, y) != nullptr;
 	}
 	if (state.bribersaw) {
-		return bribersawGuidePad(sound, x, y, alt);
+		bool own = false;
+		return bribersawGuidePad(sound, x, y, &own);
 	}
 	return drumLayoutItemAt(state.engine, x, y) != nullptr;
 }
 
 /// Pad Guides: while SHIFT is held on a drum synth (the synth, or the kit's selected row), the pads of its layout glow
-/// and pulse: soft pink on a drum engine, purple on a synth engine (RINGS, BROPHET, BRUNO106), on a 303, whose
-/// Shikaka Piranha pads glow Bribery pink, on a BRIBERSAW osc, whose own settings glow Bribery pink, and on a CHIP
-/// osc, all purple. The pulse is
+/// and pulse: soft pink on a drum engine, purple on every Bribe synth (the synth engines, a 303, a BRIBERSAW or CHIP
+/// osc), one colour for all of its pads. The pulse is
 /// the one a synth track's section pad has in song view (see beatPulseBrightness), and tells these pads from the stock
 /// shortcut colours when the SHIFT shortcut overlay is on: there the glow is drawn over the overlay (overOverlay) and
 /// left out of its greyout (see isPadGuidesGlowPad). With no overlay it is blended over the clip.

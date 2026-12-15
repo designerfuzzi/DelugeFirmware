@@ -1522,6 +1522,19 @@
     "STRING_FOR_COMP_MODE": "Mode",
     "STRING_FOR_COMP_MODE_MENU_TITLE": "Comp mode",
     "STRING_FOR_COMP_CLASSIC": "Classic",
-    "STRING_FOR_COMP_BR_OTT": "BR-OTT"
+    "STRING_FOR_COMP_BR_OTT": "BR-OTT",
+    "STRING_FOR_SYNTH_EDITOR": "Synth editor",
+    "STRING_FOR_SCHEMA_OSC2_TYPE": "Osc 2 type",
+    "STRING_FOR_SCHEMA_OSC2_TUNE": "Osc 2 tune",
+    "STRING_FOR_SCHEMA_OSC2_LEVEL": "Osc 2 level",
+    "STRING_FOR_SCHEMA_LEVEL": "Level",
+    "STRING_FOR_SCHEMA_NOISE": "Noise",
+    "STRING_FOR_BRUNO_CHORUS_RATE": "Chorus rate",
+    "STRING_FOR_BRUNO_CHORUS_DEPTH": "Chorus depth",
+    "STRING_FOR_BROOG_DECAY_SW": "Decay switch",
+    "STRING_FOR_PWM_SOURCE": "PWM source",
+    "STRING_FOR_PWM_MAN": "MAN",
+    "STRING_FOR_PWM_LFO": "LFO",
+    "STRING_FOR_PWM_ENV": "ENV"
   }
 }

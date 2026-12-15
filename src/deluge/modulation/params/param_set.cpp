@@ -542,10 +542,19 @@ void PatchedParamSet::notifyParamModifiedInSomeWay(ModelStackWithAutoParam const
 	}
 }
 
+namespace {
+/// A drum synth sound keeps its controls on the oscs' pulse width params, bipolar like any other knob
+bool isDrumSynthControl(ModelStackWithAutoParam* modelStack) {
+	auto* sound = static_cast<Sound*>(modelStack->modControllable);
+	return sound != nullptr && sound->sources[0].oscType == OscType::DRUM_SYNTH;
+}
+} // namespace
+
 int32_t PatchedParamSet::paramValueToKnobPos(int32_t paramValue, ModelStackWithAutoParam* modelStack) {
 	if (modelStack
 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
-	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {
+	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)
+	    && !isDrumSynthControl(modelStack)) {
 		return (paramValue >> 24) - 64;
 	}
 	else {
@@ -556,7 +565,8 @@ int32_t PatchedParamSet::paramValueToKnobPos(int32_t paramValue, ModelStackWithA
 int32_t PatchedParamSet::knobPosToParamValue(int32_t knobPos, ModelStackWithAutoParam* modelStack) {
 	if (modelStack
 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
-	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {
+	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)
+	    && !isDrumSynthControl(modelStack)) {
 		int32_t paramValue = 2147483647;
 		if (knobPos < 64) {
 			paramValue = (knobPos + 64) << 24;

@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include "processing/sound/bribe_schema.h"
 
 #include "dsp/drum_synth/drum_synth.h"
 #include "gui/menu_item/integer.h"
@@ -24,6 +25,7 @@
 #include "gui/ui/sound_editor.h"
 #include "gui/views/view.h"
 #include "hid/display/display.h"
+#include "hid/display/oled.h"
 #include "model/model_stack.h"
 #include "model/song/song.h"
 #include "modulation/automation/auto_param.h"
@@ -514,16 +516,45 @@ public:
 	}
 };
 
-/// A continuous setting of BROOG
+/// A continuous setting of BROOG. Turning a mixer volume up on the Deluge also switches that source's rocker back on
+/// (Glass's rockers now only set the volume to 0; songs saved with a rocker off keep it until the volume moves).
 class BroogControl final : public Control {
 public:
-	using Control::Control;
+	BroogControl(l10n::String name, int32_t slot) : Control(name, slot), slot_(slot) {}
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		const auto* sound = static_cast<Sound*>(modControllable);
 		return sound->sources[0].oscType == OscType::DRUM_SYNTH
 		       && deluge::dsp::drum_synth::isBroog(sound->sources[0].drumPatch().engine());
 	}
+
+protected:
+	/// Called by the write (patched_param::Integer's writeCurrentValue is final): a volume above 0 is its rocker on
+	int32_t getFinalValue() override {
+		const int32_t bit = rockerBit();
+		if (bit != 0 && getValue() > 0) {
+			Patch& patch = currentPatch();
+			patch.set(Patch::BROOG_MIX_OFF, patch.get(Patch::BROOG_MIX_OFF) & ~bit);
+		}
+		return Control::getFinalValue();
+	}
+
+private:
+	[[nodiscard]] int32_t rockerBit() const {
+		switch (slot_) {
+		case DrumControls::BROOG_MIX1:
+			return 1;
+		case DrumControls::BROOG_MIX2:
+			return 2;
+		case DrumControls::BROOG_MIX3:
+			return 4;
+		case DrumControls::BROOG_NOISE:
+			return 8;
+		default:
+			return 0;
+		}
+	}
+	int32_t slot_;
 };
 
 /// A continuous setting of BRASH101
@@ -536,6 +567,114 @@ public:
 		return sound->sources[0].oscType == OscType::DRUM_SYNTH
 		       && deluge::dsp::drum_synth::isBrash101(sound->sources[0].drumPatch().engine());
 	}
+};
+
+/// A Bribe engine's switch on its param (see dsp::drum_synth::switchSlot): a patched param, so patch cables,
+/// automation, parameter locks and learning reach it, shown and turned as its options. options gives their names (its
+/// value is never used); remap, if given, is the menu's order to the saved order and back.
+class SwitchParam final : public patched_param::Integer {
+public:
+	SwitchParam(l10n::String name, Patch::Param param, Selection& options, const uint8_t* remap = nullptr)
+	    : patched_param::Integer(name, deluge::dsp::drum_synth::kDrumControlParams[slotOf(param)]), param_(param),
+	      options_(options), remap_(remap) {}
+
+	[[nodiscard]] int32_t getMinValue() const override { return 0; }
+	[[nodiscard]] int32_t getMaxValue() const override { return Patch::maxValue(param_); }
+	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+		const auto* sound = static_cast<Sound*>(modControllable);
+		return sound->sources[0].oscType == OscType::DRUM_SYNTH && usedBySound(modControllable, param_);
+	}
+	deluge::vector<std::string_view> options(Selection::OptType type) { return options_.getOptions(type); }
+	void drawValue() override {
+		if (display->haveOLED()) {
+			renderUIsForOled();
+			return;
+		}
+		const auto options = options_.getOptions();
+		display->setScrollingText(options[std::clamp<int32_t>(getValue(), 0, options.size() - 1)].data());
+	}
+	void drawPixelsForOled() override {
+		const auto options = options_.getOptions();
+		const std::string text{options[std::clamp<int32_t>(getValue(), 0, options.size() - 1)]};
+		deluge::hid::display::OLED::main.drawStringCentred(text.c_str(), 18 + OLED_MAIN_TOPMOST_PIXEL, kTextBigSpacingX,
+		                                                   kTextBigSizeY);
+	}
+
+protected:
+	void readCurrentValue() override {
+		const int32_t saved = deluge::bribe::switchRead(soundEditor.currentParamManager, currentPatch(), param_);
+		setValue(remap_ != nullptr ? remap_[saved] : saved);
+	}
+	/// Called by the write (patched_param::Integer's writeCurrentValue is final): the switch's byte too
+	int32_t getFinalValue() override {
+		const int32_t option = std::clamp<int32_t>(getValue(), 0, getMaxValue());
+		const int32_t saved = remap_ != nullptr ? remap_[option] : option;
+		currentPatch().set(param_, saved);
+		return DrumControls::fromValue(deluge::dsp::drum_synth::switchToValue(saved, Patch::maxValue(param_) + 1));
+	}
+
+private:
+	static int32_t slotOf(Patch::Param p) { return std::max<int32_t>(deluge::dsp::drum_synth::switchSlot(p), 0); }
+	Patch::Param param_;
+	Selection& options_;
+	const uint8_t* remap_;
+};
+
+/// BRUNO106's and BRASH101's PWM source, as their switch: MAN, LFO (LFO 1) or, on BRASH101, ENV (envelope 2). The
+/// source sweeps the width from square to the PW slider: see deluge::bribe::setPwmSource.
+class PwmSource final : public Selection {
+public:
+	PwmSource(l10n::String name, Engine engine, int32_t slot) : Selection(name), engine_(engine), slot_(slot) {}
+
+	void readCurrentValue() override {
+		const auto source = deluge::bribe::pwmSource(soundEditor.currentParamManager, param());
+		setValue(std::min<int32_t>(static_cast<int32_t>(source), withEnv() ? 2 : 1));
+	}
+	void writeCurrentValue() override {
+		char memory[MODEL_STACK_MAX_SIZE];
+		deluge::bribe::setPwmSource(soundEditor.getCurrentModelStack(memory), param(),
+		                            static_cast<deluge::bribe::PwmSource>(getValue()));
+	}
+	deluge::vector<std::string_view> getOptions(OptType optType) override {
+		(void)optType;
+		using enum l10n::String;
+		if (withEnv()) {
+			return {l10n::getView(STRING_FOR_PWM_MAN), l10n::getView(STRING_FOR_PWM_LFO),
+			        l10n::getView(STRING_FOR_PWM_ENV)};
+		}
+		return {l10n::getView(STRING_FOR_PWM_MAN), l10n::getView(STRING_FOR_PWM_LFO)};
+	}
+	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+		const auto* sound = static_cast<Sound*>(modControllable);
+		return sound->sources[0].oscType == OscType::DRUM_SYNTH && sound->sources[0].drumPatch().engine() == engine_;
+	}
+
+private:
+	[[nodiscard]] bool withEnv() const { return engine_ == Engine::BRASH101; }
+	[[nodiscard]] int32_t param() const { return deluge::dsp::drum_synth::kDrumControlParams[slot_]; }
+	Engine engine_;
+	int32_t slot_;
+};
+
+/// BRUNO106's and BRASH101's PW slider: the width on MAN; on LFO or ENV, how far the source sweeps it
+class PwControl final : public Control {
+public:
+	PwControl(l10n::String name, int32_t slot, Engine engine) : Control(name, slot), engine_(engine) {}
+
+	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+		const auto* sound = static_cast<Sound*>(modControllable);
+		return sound->sources[0].oscType == OscType::DRUM_SYNTH && sound->sources[0].drumPatch().engine() == engine_;
+	}
+
+protected:
+	void readCurrentValue() override { setValue(deluge::bribe::pwmWidth(soundEditor.currentParamManager, getP())); }
+	int32_t getFinalValue() override {
+		char memory[MODEL_STACK_MAX_SIZE];
+		return deluge::bribe::setPwmWidth(soundEditor.getCurrentModelStack(memory), getP(), getValue());
+	}
+
+private:
+	Engine engine_;
 };
 
 /// A drum synth setting kept in the patch as a number, 0-127: GIN's EQ gain and level, ULTRAKIK's crush, bend time and
@@ -618,6 +757,24 @@ class OffOn final : public Choice {
 public:
 	using Choice::Choice;
 
+	deluge::vector<std::string_view> getOptions(OptType optType) override {
+		(void)optType;
+		using enum l10n::String;
+		return {l10n::getView(STRING_FOR_OFF), l10n::getView(STRING_FOR_ON)};
+	}
+};
+
+/// BROOG's DECAY switch: on, each envelope releases at its decay's time, as the instrument's contours do; off, a quick
+/// fall. The same as the switch on its Glass panel.
+class BroogDecaySwitch final : public Choice {
+public:
+	explicit BroogDecaySwitch(l10n::String name) : Choice(name, Patch::BROOG_DECAY_SW) {}
+
+	void writeCurrentValue() override {
+		char memory[MODEL_STACK_MAX_SIZE];
+		deluge::bribe::broogSetDecaySwitch(soundEditor.getCurrentModelStack(memory), soundEditor.currentSound,
+		                                   getValue() != 0);
+	}
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		(void)optType;
 		using enum l10n::String;

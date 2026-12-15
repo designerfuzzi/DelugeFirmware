@@ -216,12 +216,18 @@ struct DrumControls {
 		BROPHET_MIX_A = 7,
 		BROPHET_MIX_B = 8,
 		BROPHET_NOISE = 10,
-		BROPHET_ANALOG = 11, ///< Drift per note, as Pro-53's Analog knob
+		BROPHET_ANALOG = 11,   ///< Drift per note, as Pro-53's Analog knob
+		BROPHET_WAVE_A_SW = 4, ///< Osc A wave as a param (see switchSlot)
+		BROPHET_WAVE_B_SW = 9,
+		BROPHET_SYNC_SW = 12,
 		// BRUNO106: the DCO's sliders, plus Slop. No drive or decay: the Deluge's filter and envelopes do those.
-		BRUNO_PW = 0,    ///< Pulse width, 0 = square, 127 = narrowest (as the PWM slider on manual): Custom 3
-		BRUNO_SUB = 1,   ///< Sub level: Custom 2
-		BRUNO_NOISE = 2, ///< Noise level
-		BRUNO_SLOP = 3,  ///< Per note spread of tuning, pulse width and level, as real voices differ
+		BRUNO_PW = 0,       ///< Pulse width, 0 = square, 127 = narrowest (as the PWM slider on manual): Custom 3
+		BRUNO_SUB = 1,      ///< Sub level: Custom 2
+		BRUNO_NOISE = 2,    ///< Noise level
+		BRUNO_SLOP = 3,     ///< Per note spread of tuning, pulse width and level, as real voices differ
+		BRUNO_PULSE_SW = 4, ///< The pulse and saw buttons and the HPF slider as params (see switchSlot)
+		BRUNO_SAW_SW = 5,
+		BRUNO_HPF_SW = 6,
 		// BROOG: the mixer, oscillators 2 and 3's FREQUENCY, the modulation section, plus Slop and 3 > 1 FM. No drive
 		// or decay: the Deluge's filter and envelopes do those.
 		BROOG_OSC2_FREQ = 0, ///< Oscillator 2's FREQUENCY dial, 64 = in tune, about 8.5 semitones each way: Custom 2
@@ -234,14 +240,19 @@ struct DrumControls {
 		BROOG_MOD_AMOUNT = 7, ///< The MODULATION wheel: the Deluge's Y (mod wheel) is cabled to it. Custom 3
 		BROOG_SLOP = 8,       ///< Each oscillator a little off and wandering, as real ones are
 		BROOG_FM = 9,         ///< Bribe mod: oscillator 3 frequency modulating oscillator 1, linearly
+		BROOG_WAVE1_SW = 10,  ///< The waveform switches and sync as params (see switchSlot)
+		BROOG_WAVE2_SW = 11,
+		BROOG_WAVE3_SW = 12,
+		BROOG_SYNC_SW = 13,
 		// BRASH101: the source mixer, the pulse width and Slop. No drive or decay: the Deluge's filter and envelopes
 		// do those. PWM from the LFO or the envelope is a patch cable to BRASH_PW, as any modulation.
-		BRASH_PW = 0,    ///< Pulse width, 0 = square, 127 = narrowest: Custom 3
-		BRASH_SUB = 1,   ///< Sub level: Custom 2
-		BRASH_NOISE = 2, ///< Noise level
-		BRASH_SLOP = 3,  ///< Per note spread of tuning and level, as a real VCO's
-		BRASH_PULSE = 4, ///< Pulse level
-		BRASH_SAW = 5,   ///< Saw level
+		BRASH_PW = 0,          ///< Pulse width, 0 = square, 127 = narrowest: Custom 3
+		BRASH_SUB = 1,         ///< Sub level: Custom 2
+		BRASH_NOISE = 2,       ///< Noise level
+		BRASH_SLOP = 3,        ///< Per note spread of tuning and level, as a real VCO's
+		BRASH_PULSE = 4,       ///< Pulse level
+		BRASH_SAW = 5,         ///< Saw level
+		BRASH_SUB_MODE_SW = 6, ///< The sub switch as a param (see switchSlot)
 		// TRIBE: its twelve knobs, in tribe::Knob order, drive and decay on the shared slots
 		TR_MORPH = 0,      ///< 808 to 909: Custom 2
 		TR_TONE = 1,       ///< Custom 3
@@ -255,7 +266,9 @@ struct DrumControls {
 		TR_DECAY = 9,
 		TR_SPREAD = 10,
 		TR_CHARACTER = 11,
-		NUM_SLOTS = 12,
+		// Slots 12 and 13 were added for the Bribe engines' switches: osc 2's pulse width and sample start, which a
+		// drum synth sound has no other use for
+		NUM_SLOTS = 14,
 	};
 	/// Raw Deluge param values: the whole int32 range, centre 0
 	std::array<int32_t, NUM_SLOTS> values{};
@@ -485,6 +498,7 @@ public:
 		BROOG_MIX_OFF,    ///< The mixer's on / off rockers, a bit each set for off: 1 osc 1, 2 osc 2, 4 osc 3, 8 noise
 		// BRASH101's switch. Its continuous settings are on Deluge params: see DrumControls.
 		BRASH_SUB_MODE, ///< brash101::SubMode: one octave down, two, or two as a 25% pulse
+		SWITCH_PARAMS,  ///< 1 once the Bribe engines' switches live on params too. Sounds saved before have no byte.
 		NUM_PARAMS,
 	};
 
@@ -544,13 +558,20 @@ public:
 	void loadedBytes(int32_t length) {
 		savedBeforeControls_ = length <= CONTROLS_VERSION;
 		savedBeforeGinEqControl_ = length <= GIN_EQ_CONTROL;
+		savedBeforeSwitchParams_ = length <= SWITCH_PARAMS;
 		params_[CONTROLS_VERSION] = 1;
 		params_[GIN_EQ_CONTROL] = 1;
+		params_[SWITCH_PARAMS] = 1;
 	}
-	[[nodiscard]] bool needsControlDefaults() const { return savedBeforeControls_ || savedBeforeGinEqControl_; }
+	[[nodiscard]] bool needsControlDefaults() const {
+		return savedBeforeControls_ || savedBeforeGinEqControl_ || savedBeforeSwitchParams_;
+	}
 	[[nodiscard]] bool savedBeforeControls() const { return savedBeforeControls_; }
 	[[nodiscard]] bool savedBeforeGinEqControl() const { return savedBeforeGinEqControl_; }
-	void clearNeedsControlDefaults() { savedBeforeControls_ = savedBeforeGinEqControl_ = false; }
+	[[nodiscard]] bool savedBeforeSwitchParams() const { return savedBeforeSwitchParams_; }
+	void clearNeedsControlDefaults() {
+		savedBeforeControls_ = savedBeforeGinEqControl_ = savedBeforeSwitchParams_ = false;
+	}
 
 private:
 	void setUltrakikBytes(const ultrakik::Preset& preset);
@@ -558,7 +579,29 @@ private:
 	std::array<uint8_t, NUM_PARAMS> params_{};
 	bool savedBeforeControls_ = false;     ///< Not saved
 	bool savedBeforeGinEqControl_ = false; ///< Not saved
+	bool savedBeforeSwitchParams_ = false; ///< Not saved
 };
+
+// The Bribe engines' switches on params ------------------------------------------------------------------------------
+// A switch (a byte of the Patch) that also lives on a control slot's param, so cables, automation and parameter locks
+// reach it. The param at 0 follows the byte (sounds saved before, and every engine's defaults); above 0 it picks the
+// option itself, the options spread evenly over 1 to 127. Edits write both.
+
+/// The control slot a switch lives on, or -1 for the switches that are only bytes
+int32_t switchSlot(Patch::Param p);
+/// The option a slot's 0 to 127 value picks, or -1 where it follows the byte
+constexpr int32_t switchFromValue(int32_t value, int32_t options) {
+	return (value <= 0) ? -1 : std::min<int32_t>(((value - 1) * options) / 127, options - 1);
+}
+/// The 0 to 127 value at the middle of an option's span
+constexpr int32_t switchToValue(int32_t option, int32_t options) {
+	return std::clamp<int32_t>(1 + ((2 * option + 1) * 127) / (2 * options), 1, 127);
+}
+/// The switches an engine reads, overwritten by their params where those pick an option
+void applySwitchControls(std::array<uint8_t, Patch::NUM_PARAMS>& effective, const DrumControls& controls,
+                         Engine engine);
+/// Set an engine's switch slots to follow the bytes
+void clearSwitchSlots(DrumControls& controls, Engine engine);
 
 /// The control slot an LXR setting lives on, or -1 for the choices (waves, modes, filter type), which stay in the
 /// Patch. The slots are shared between the LXR engines: each engine uses its own settings' slots.

@@ -25,6 +25,7 @@
  */
 
 #include "dsp/drum_synth/drum_synth.h"
+#include "definitions.h"
 #include "util/fixedpoint.h"
 #include <algorithm>
 #include <arm_neon.h>
@@ -158,6 +159,7 @@ void Patch::setPreset(Preset preset) {
 	setXiaPreset(Engine::TIA, 0);
 	params_[ENGINE] = static_cast<uint8_t>(Engine::DRUM);
 	params_[CONTROLS_VERSION] = 1;
+	params_[SWITCH_PARAMS] = 1;
 	params_[GIN_WAVE] = static_cast<uint8_t>(gin::Wave::SINE);
 	params_[GIN_MOD_MODE] = static_cast<uint8_t>(gin::ModMode::DECAY);
 	params_[GIN_NOISE_ENV] = static_cast<uint8_t>(gin::NoiseEnv::EXP);
@@ -573,6 +575,7 @@ uint8_t Patch::maxValue(Param p) {
 	case SNAPPY_DECAY:
 	case CONTROLS_VERSION:
 	case GIN_EQ_CONTROL:
+	case SWITCH_PARAMS:
 		return 1;
 	default:
 		return 127;
@@ -586,6 +589,7 @@ bool Patch::isUsedBy(Param p, Engine engine) {
 		return true;
 	case CONTROLS_VERSION:
 	case GIN_EQ_CONTROL:
+	case SWITCH_PARAMS:
 		return false;
 	case OSC_WAVE:
 	case TRANS_MODE:
@@ -1077,6 +1081,8 @@ void Voice::updateSettings(const Patch& patch, const DrumControls& controls) {
 			}
 		}
 	}
+
+	applySwitchControls(effective, controls, engine);
 
 	if (settingsValid_ && effective == settingsFrom_) {
 		return;
@@ -1996,6 +2002,58 @@ void addFloatChunk(int32_t* out, const float* chunk, int32_t n, int32_t& amplitu
 
 } // namespace
 
+// The Bribe engines' switches on params ------------------------------------------------------------------------
+
+namespace {
+struct SwitchOnSlot {
+	Patch::Param param;
+	uint8_t slot;
+};
+/// Each on a slot its engine has no other use for
+constexpr SwitchOnSlot kSwitchSlots[] = {
+    {Patch::BRUNO_PULSE, DrumControls::BRUNO_PULSE_SW},       {Patch::BRUNO_SAW, DrumControls::BRUNO_SAW_SW},
+    {Patch::BRUNO_HPF, DrumControls::BRUNO_HPF_SW},           {Patch::BRASH_SUB_MODE, DrumControls::BRASH_SUB_MODE_SW},
+    {Patch::BROPHET_WAVE_A, DrumControls::BROPHET_WAVE_A_SW}, {Patch::BROPHET_WAVE_B, DrumControls::BROPHET_WAVE_B_SW},
+    {Patch::BROPHET_SYNC, DrumControls::BROPHET_SYNC_SW},     {Patch::BROOG_WAVE1, DrumControls::BROOG_WAVE1_SW},
+    {Patch::BROOG_WAVE2, DrumControls::BROOG_WAVE2_SW},       {Patch::BROOG_WAVE3, DrumControls::BROOG_WAVE3_SW},
+    {Patch::BROOG_SYNC, DrumControls::BROOG_SYNC_SW},
+};
+} // namespace
+
+int32_t switchSlot(Patch::Param p) {
+	for (const SwitchOnSlot& s : kSwitchSlots) {
+		if (s.param == p) {
+			return s.slot;
+		}
+	}
+	return -1;
+}
+
+void applySwitchControls(std::array<uint8_t, Patch::NUM_PARAMS>& effective, const DrumControls& controls,
+                         Engine engine) {
+	if (!isBrophet(engine) && !isBruno106(engine) && !isBroog(engine) && !isBrash101(engine)) {
+		return;
+	}
+	for (const SwitchOnSlot& s : kSwitchSlots) {
+		if (!Patch::isUsedBy(s.param, engine)) {
+			continue;
+		}
+		const int32_t option = switchFromValue(controls.value(s.slot), Patch::maxValue(s.param) + 1);
+		if (option >= 0) {
+			effective[s.param] = static_cast<uint8_t>(option);
+		}
+	}
+}
+
+// Only when an engine's controls are set up (a new engine or preset, an old song): kept out of the hot code
+__attribute__((noinline)) PLACE_SDRAM_TEXT void clearSwitchSlots(DrumControls& controls, Engine engine) {
+	for (const SwitchOnSlot& s : kSwitchSlots) {
+		if (Patch::isUsedBy(s.param, engine)) {
+			controls.values[s.slot] = DrumControls::fromValue(0);
+		}
+	}
+}
+
 brophet::Settings brophetSettings(const std::array<uint8_t, Patch::NUM_PARAMS>& p, const DrumControls& controls) {
 	using S = DrumControls;
 	using namespace brophet;
@@ -2061,6 +2119,7 @@ DrumControls brophetControlsFor() {
 	c.values[S::BROPHET_ANALOG] = S::fromValue(42);
 	c.values[S::CYC_DRIVE] = S::fromValue(0);
 	c.values[S::LXR_DRIVE] = S::fromValue(0);
+	clearSwitchSlots(c, Engine::BROPHET);
 	return c;
 }
 
@@ -2128,6 +2187,7 @@ DrumControls bruno106ControlsFor() {
 	c.values[S::BRUNO_SLOP] = S::fromValue(40);
 	c.values[S::CYC_DRIVE] = S::fromValue(0);
 	c.values[S::LXR_DRIVE] = S::fromValue(0);
+	clearSwitchSlots(c, Engine::BRUNO106);
 	return c;
 }
 
@@ -2312,6 +2372,7 @@ DrumControls broogControlsFor() {
 	c.values[S::BROOG_FM] = S::fromValue(0);
 	c.values[S::CYC_DRIVE] = S::fromValue(0);
 	c.values[S::LXR_DRIVE] = S::fromValue(0);
+	clearSwitchSlots(c, Engine::BROOG);
 	return c;
 }
 
@@ -2393,6 +2454,7 @@ DrumControls brash101ControlsFor() {
 	c.values[S::BRASH_SAW] = S::fromValue(127);
 	c.values[S::CYC_DRIVE] = S::fromValue(0);
 	c.values[S::LXR_DRIVE] = S::fromValue(0);
+	clearSwitchSlots(c, Engine::BRASH101);
 	return c;
 }
 

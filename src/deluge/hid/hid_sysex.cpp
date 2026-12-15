@@ -63,6 +63,7 @@
 #include "playback/playback_handler.h"
 #include "processing/engines/audio_engine.h"
 #include "processing/engines/cpu_meter.h"
+#include "processing/sound/bribe_schema.h"
 #include "processing/sound/drum_synth_params.h"
 #include "processing/sound/sound_drum.h"
 #include "processing/sound/sound_instrument.h"
@@ -1381,9 +1382,9 @@ int32_t buildParams(uint8_t* out) {
 		if (engine == Engine::BRUNO106) {
 			using deluge::dsp::drum_synth::Patch;
 			const auto& patch = sound->sources[0].drumPatch();
-			const bool saw = patch.get(Patch::BRUNO_SAW) != 0;
-			const bool pulse = patch.get(Patch::BRUNO_PULSE) != 0;
-			const int32_t hpf = patch.get(Patch::BRUNO_HPF);
+			const bool saw = deluge::bribe::switchRead(params, patch, Patch::BRUNO_SAW) != 0;
+			const bool pulse = deluge::bribe::switchRead(params, patch, Patch::BRUNO_PULSE) != 0;
+			const int32_t hpf = deluge::bribe::switchRead(params, patch, Patch::BRUNO_HPF);
 			static constexpr deluge::l10n::String kHpfNames[] = {
 			    deluge::l10n::String::STRING_FOR_BRUNO_HPF_FLAT, deluge::l10n::String::STRING_FOR_BRUNO_HPF_BOOST,
 			    deluge::l10n::String::STRING_FOR_BRUNO_HPF_236, deluge::l10n::String::STRING_FOR_BRUNO_HPF_754};
@@ -1795,12 +1796,12 @@ void readPanel(Sound* sound, ParamManagerForTimeline* params, int32_t* v) {
 	                                   : std::min<int32_t>(pwKnob * 2, kPwFull);
 	v[PANEL_PWM] = (pw * kPanelMax + kPwFull / 2) / kPwFull;
 	v[PANEL_PWM_MODE] = pwmLfo ? 0 : 1;
-	v[PANEL_PULSE] = patch.get(Patch::BRUNO_PULSE) != 0;
-	v[PANEL_SAW] = patch.get(Patch::BRUNO_SAW) != 0;
+	v[PANEL_PULSE] = deluge::bribe::switchRead(params, patch, Patch::BRUNO_PULSE) != 0;
+	v[PANEL_SAW] = deluge::bribe::switchRead(params, patch, Patch::BRUNO_SAW) != 0;
 	v[PANEL_SUB] = panelFromControl(patched->getValue(P::LOCAL_MODULATOR_1_VOLUME));
 	v[PANEL_NOISE] = panelFromControl(patched->getValue(P::LOCAL_MODULATOR_0_FEEDBACK));
 	v[PANEL_SLOP] = panelFromControl(patched->getValue(P::LOCAL_MODULATOR_1_FEEDBACK));
-	v[PANEL_HPF] = kHpfToPanel[std::min<uint8_t>(patch.get(Patch::BRUNO_HPF), 3)];
+	v[PANEL_HPF] = kHpfToPanel[std::min<int32_t>(deluge::bribe::switchRead(params, patch, Patch::BRUNO_HPF), 3)];
 	v[PANEL_VCF_FREQ] = panelFromStandard(patched->getValue(P::LOCAL_LPF_FREQ));
 	v[PANEL_VCF_RES] = panelFromStandard(patched->getValue(P::LOCAL_LPF_RESONANCE));
 	const int32_t env = cableAmount(cables, PatchSource::ENVELOPE_1, P::LOCAL_LPF_FREQ);
@@ -2072,10 +2073,10 @@ void applyPanel(ModelStackWithThreeMainThings* modelStack, Sound* sound, ParamMa
 		break;
 	}
 	case PANEL_PULSE:
-		patch.set(Patch::BRUNO_PULSE, pos != 0);
+		deluge::bribe::switchWrite(modelStack, sound, Patch::BRUNO_PULSE, pos != 0);
 		break;
 	case PANEL_SAW:
-		patch.set(Patch::BRUNO_SAW, pos != 0);
+		deluge::bribe::switchWrite(modelStack, sound, Patch::BRUNO_SAW, pos != 0);
 		break;
 	case PANEL_SUB:
 		setPatched(modelStack, P::LOCAL_MODULATOR_1_VOLUME, DrumControls::fromKnob(controlKnobFromPanel(pos)));
@@ -2087,7 +2088,7 @@ void applyPanel(ModelStackWithThreeMainThings* modelStack, Sound* sound, ParamMa
 		setPatched(modelStack, P::LOCAL_MODULATOR_1_FEEDBACK, DrumControls::fromKnob(controlKnobFromPanel(pos)));
 		break;
 	case PANEL_HPF:
-		patch.set(Patch::BRUNO_HPF, kHpfToPanel[std::min<int32_t>(pos, 3)]);
+		deluge::bribe::switchWrite(modelStack, sound, Patch::BRUNO_HPF, kHpfToPanel[std::min<int32_t>(pos, 3)]);
 		break;
 	case PANEL_VCF_FREQ:
 		setPatched(modelStack, P::LOCAL_LPF_FREQ, standardFromPanel(pos));
@@ -2352,7 +2353,7 @@ void readBrophetPanel(Sound* sound, ParamManagerForTimeline* params, int32_t* v)
 			pos = panelFromAmount(cableAmount(cables, c.source, c.param), c.max);
 			break;
 		case BKind::BYTE:
-			pos = patch.get(static_cast<DP::Param>(c.param)) != 0;
+			pos = deluge::bribe::switchRead(params, patch, static_cast<DP::Param>(c.param)) != 0;
 			break;
 		case BKind::TRANSPOSE:
 			pos = ((std::clamp<int32_t>(sound->sources[0].transpose, -24, 24) + 24) * kPanelMax + 24) / 48;
@@ -2361,10 +2362,10 @@ void readBrophetPanel(Sound* sound, ParamManagerForTimeline* params, int32_t* v)
 			pos = static_cast<int32_t>(sound->lfoConfig[LFO1_ID].waveType);
 			break;
 		case BKind::WAVE_A:
-			pos = std::min<int32_t>(patch.get(DP::BROPHET_WAVE_A), 2);
+			pos = std::min<int32_t>(deluge::bribe::switchRead(params, patch, DP::BROPHET_WAVE_A), 2);
 			break;
 		case BKind::WAVE_B:
-			pos = kWaveBToBits[std::min<int32_t>(patch.get(DP::BROPHET_WAVE_B), 6)];
+			pos = kWaveBToBits[std::min<int32_t>(deluge::bribe::switchRead(params, patch, DP::BROPHET_WAVE_B), 6)];
 			break;
 		case BKind::KEYS_B:
 			pos = patch.get(DP::BROPHET_FIXED_B) == 0;
@@ -2399,7 +2400,7 @@ void applyBrophet(ModelStackWithThreeMainThings* modelStack, Sound* sound, Param
 		break;
 	}
 	case BKind::BYTE:
-		patch.set(static_cast<DP::Param>(c.param), pos != 0);
+		deluge::bribe::switchWrite(modelStack, sound, static_cast<DP::Param>(c.param), pos != 0);
 		break;
 	case BKind::TRANSPOSE: {
 		Source& source = sound->sources[0];
@@ -2418,10 +2419,10 @@ void applyBrophet(ModelStackWithThreeMainThings* modelStack, Sound* sound, Param
 		}
 		break;
 	case BKind::WAVE_A:
-		patch.set(DP::BROPHET_WAVE_A, std::min<int32_t>(pos, 2));
+		deluge::bribe::switchWrite(modelStack, sound, DP::BROPHET_WAVE_A, std::min<int32_t>(pos, 2));
 		break;
 	case BKind::WAVE_B:
-		patch.set(DP::BROPHET_WAVE_B, kBitsToWaveB[pos & 7]);
+		deluge::bribe::switchWrite(modelStack, sound, DP::BROPHET_WAVE_B, kBitsToWaveB[pos & 7]);
 		break;
 	case BKind::KEYS_B:
 		patch.set(DP::BROPHET_FIXED_B, pos == 0);
@@ -2485,9 +2486,11 @@ enum class DKind : uint8_t {
 	UNISON_SPREAD,    ///< Unison stereo spread, 0 to 50
 	PAN_SPREAD,       ///< Voice pan spread, 0 to 50
 	// BROOG
-	CABLE,     ///< A patch cable's amount (to param, from source), 0 to amount, its sign kept
-	KBD,       ///< KEYBOARD CONTROL: the note to the cutoff, off / 1 / 2 / both, as the instrument's two switches
-	DECAY_SW,  ///< The DECAY switch (patch byte BROOG_DECAY_SW): on, both envelopes release at their decay's time
+	CABLE,    ///< A patch cable's amount (to param, from source), 0 to amount, its sign kept
+	KBD,      ///< KEYBOARD CONTROL: the note to the cutoff, off / 1 / 2 / both, as the instrument's two switches
+	DECAY_SW, ///< The DECAY switch (patch byte BROOG_DECAY_SW): on, both envelopes release at their decay's time
+	ROCKERS, ///< The mixer's rockers as volumes (bits: off, 1 osc 1, 2 osc 2, 4 osc 3, 8 noise): off sets the volume to
+	         ///< 0, so the Deluge turns it back on with the volume. Shown off at volume 0 or a song's old rocker bit.
 	ENV_DECAY, ///< An envelope's decay (param: 0 or 1), and with the DECAY switch on its release too
 	// Massive reverbs and stutter modes
 	REVERB_MODEL,      ///< The song's reverb model (dsp::Reverb::Model)
@@ -2906,7 +2909,7 @@ constexpr DrumPanelControl kBroogPanel[kNumBroogPanel] = {
     {DKind::STANDARD, P::GLOBAL_VOLUME_POST_FX},                                 // 36 output level
     {DKind::STANDARD, P::GLOBAL_DELAY_FEEDBACK},                                 // 37 delay
     {DKind::STANDARD, P::GLOBAL_REVERB_AMOUNT},                                  // 38 reverb
-    {DKind::CHOICE, DP::BROOG_MIX_OFF, 15},                                      // 39 mixer rockers (bits: off)
+    {DKind::ROCKERS, 0, 15},                                                     // 39 mixer rockers (bits: off)
 };
 // BRIBERSAW: the hypersaw (osc 1, then osc 2), the filter and its envelope, the amp, the motion, the FX and the voice
 constexpr DrumPanelControl kBribersawPanel[kNumBribersawPanel] = {
@@ -3256,6 +3259,25 @@ float deluge::dsp::reverb::Massive::Extra::* massiveField(int32_t param) {
 	}
 }
 
+/// BROOG's mixer volumes in rocker order (osc 1, 2, 3, noise)
+constexpr DC::Slot kBroogRockerSlots[4] = {DC::BROOG_MIX1, DC::BROOG_MIX2, DC::BROOG_MIX3, DC::BROOG_NOISE};
+/// A BROOG mixer volume, 0-127 as its menu shows it
+int32_t broogMixValue(ParamManagerForTimeline* params, int32_t rocker) {
+	const int32_t raw =
+	    params->getPatchedParamSet()->getValue(deluge::dsp::drum_synth::kDrumControlParams[kBroogRockerSlots[rocker]]);
+	return std::clamp<int32_t>((DC::toKnob(raw) + 0x80) >> 8, 0, 127);
+}
+/// The rockers as the panel shows them: off where the volume is 0, or where an old song's rocker bit is set
+int32_t broogRockers(Sound* sound, ParamManagerForTimeline* params) {
+	int32_t bits = sound->sources[0].drumPatch().get(DP::BROOG_MIX_OFF);
+	for (int32_t i = 0; i < 4; i++) {
+		if (broogMixValue(params, i) == 0) {
+			bits |= 1 << i;
+		}
+	}
+	return bits & 15;
+}
+
 int32_t readControl(Sound* sound, ParamManagerForTimeline* params, const DrumPanelControl& c) {
 	PatchedParamSet* patched = params->getPatchedParamSet();
 	UnpatchedParamSet* unpatched = params->getUnpatchedParamSet();
@@ -3271,7 +3293,7 @@ int32_t readControl(Sound* sound, ParamManagerForTimeline* params, const DrumPan
 			pos = panelFromControl(patched->getValue(deluge::dsp::drum_synth::kDrumControlParams[drumSlotOf(c)]));
 			break;
 		case DKind::CHOICE:
-			pos = std::min<int32_t>(patch.get(static_cast<DP::Param>(c.param)), c.max);
+			pos = std::min<int32_t>(deluge::bribe::switchRead(params, patch, static_cast<DP::Param>(c.param)), c.max);
 			break;
 		case DKind::NUMBER:
 			pos = panelFromByte(patch.get(static_cast<DP::Param>(c.param)));
@@ -3321,6 +3343,10 @@ int32_t readControl(Sound* sound, ParamManagerForTimeline* params, const DrumPan
 			pos = best;
 			break;
 		}
+		case DKind::ROCKERS:
+			pos = broogRockers(sound, params);
+			break;
+
 		case DKind::DECAY_SW:
 			pos = patch.get(DP::BROOG_DECAY_SW) != 0;
 			break;
@@ -3660,7 +3686,8 @@ void applyControl(ModelStackWithThreeMainThings* modelStack, Sound* sound, Param
 		setPatched(modelStack, ds::kDrumControlParams[drumSlotOf(c)], DC::fromKnob(controlKnobFromPanel(pos)));
 		break;
 	case DKind::CHOICE:
-		patch().set(static_cast<DP::Param>(c.param), std::min<int32_t>(pos, c.max));
+		// A switch on a param writes both (see dsp::drum_synth::switchSlot)
+		deluge::bribe::switchWrite(modelStack, sound, static_cast<DP::Param>(c.param), std::min<int32_t>(pos, c.max));
 		break;
 	case DKind::NUMBER:
 		patch().set(static_cast<DP::Param>(c.param), byteFromPanel(pos));
@@ -3731,16 +3758,33 @@ void applyControl(ModelStackWithThreeMainThings* modelStack, Sound* sound, Param
 		setCable(modelStack, PatchSource::NOTE, P::LOCAL_LPF_FREQ,
 		         static_cast<int32_t>(kBroogKbdShares[std::min<int32_t>(pos, 3)] * static_cast<float>(kBroogKybd)));
 		break;
+	case DKind::ROCKERS: {
+		// A rocker switched off sets its volume to 0; switched on, it clears an old song's rocker bit and brings a
+		// volume at 0 back to full. The firmware keeps no rocker state of its own: the volume is the switch.
+		const int32_t was = broogRockers(sound, params);
+		auto& patch = sound->sources[0].editDrumPatch();
+		for (int32_t i = 0; i < 4; i++) {
+			const bool off = (pos >> i) & 1;
+			if (off == (((was >> i) & 1) != 0)) {
+				continue;
+			}
+			const int32_t param = deluge::dsp::drum_synth::kDrumControlParams[kBroogRockerSlots[i]];
+			if (off) {
+				setPatched(modelStack, param, DC::fromValue(0));
+			}
+			else {
+				patch.set(DP::BROOG_MIX_OFF, patch.get(DP::BROOG_MIX_OFF) & ~(1 << i));
+				if (broogMixValue(params, i) == 0) {
+					setPatched(modelStack, param, DC::fromValue(127));
+				}
+			}
+		}
+		break;
+	}
 	case DKind::DECAY_SW: {
 		// On: each envelope releases at its decay's time, as the instrument's contours fall at DECAY's rate. Off: a
 		// quick fall, as its switch's resistor makes it
-		const bool on = pos != 0;
-		patch().set(DP::BROOG_DECAY_SW, on);
-		PatchedParamSet* patched = params->getPatchedParamSet();
-		for (int32_t e = 0; e < 2; e++) {
-			setPatched(modelStack, P::LOCAL_ENV_0_RELEASE + e,
-			           on ? patched->getValue(P::LOCAL_ENV_0_DECAY + e) : standardFromPanel(kPanelMax / 50));
-		}
+		deluge::bribe::broogSetDecaySwitch(modelStack, sound, pos != 0); // As the Deluge's DECAY SW
 		break;
 	}
 	case DKind::ENV_DECAY: {
@@ -5426,13 +5470,14 @@ bool applyKnob(ModelStackWithThreeMainThings* modelStack, Sound* sound, ParamMan
 			auto& patch = sound->sources[0].editDrumPatch();
 			const bool chorus = sound->getModFXType() == ModFXType::BRUNO_CHORUS;
 			if (k.x == 2 && k.y == 2) {
-				patch.set(Patch::BRUNO_SAW, pos != 0);
+				deluge::bribe::switchWrite(modelStack, sound, Patch::BRUNO_SAW, pos != 0);
 			}
 			else if (k.x == 3 && k.y == 2) {
-				patch.set(Patch::BRUNO_PULSE, pos != 0);
+				deluge::bribe::switchWrite(modelStack, sound, Patch::BRUNO_PULSE, pos != 0);
 			}
 			else if (k.x == 4 && k.y == 0) {
-				patch.set(Patch::BRUNO_HPF, std::min<int32_t>(pos, 3)); // As saved: FLAT, BOOST, 236, 754
+				// As saved: FLAT, BOOST, 236, 754
+				deluge::bribe::switchWrite(modelStack, sound, Patch::BRUNO_HPF, std::min<int32_t>(pos, 3));
 			}
 			else if (k.x == 4 && k.y == 1) {
 				// On in the mode it had (the panel's chorus switch does the rest)

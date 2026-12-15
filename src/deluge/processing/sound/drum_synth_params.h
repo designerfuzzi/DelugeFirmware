@@ -28,9 +28,9 @@
 namespace deluge::dsp::drum_synth {
 
 /// The Deluge patched params the drum synth controls live on: the FM operators' params, which a drum synth sound (never
-/// in FM mode) has no other use for, osc 1's pulse width, which the drum synth doesn't have, the two wavetable
-/// positions, which only a wavetable oscillator reads, and osc 1's sample start offset. Being patched params, they save
-/// with the sound and can be automated, parameter locked and put on gold knobs.
+/// in FM mode) has no other use for, the two oscs' pulse widths, which the drum synth doesn't have, the two
+/// wavetable positions, which only a wavetable oscillator reads, and the two oscs' sample start offsets. Being patched
+/// params, they save with the sound and can be automated, parameter locked and put on gold knobs.
 inline constexpr std::array<int32_t, DrumControls::NUM_SLOTS> kDrumControlParams{
     modulation::params::LOCAL_MODULATOR_0_VOLUME,       modulation::params::LOCAL_MODULATOR_1_VOLUME,
     modulation::params::LOCAL_MODULATOR_0_FEEDBACK,     modulation::params::LOCAL_MODULATOR_1_FEEDBACK,
@@ -38,6 +38,7 @@ inline constexpr std::array<int32_t, DrumControls::NUM_SLOTS> kDrumControlParams
     modulation::params::LOCAL_MODULATOR_0_PITCH_ADJUST, modulation::params::LOCAL_MODULATOR_1_PITCH_ADJUST,
     modulation::params::LOCAL_OSC_A_PHASE_WIDTH,        modulation::params::LOCAL_OSC_A_WAVE_INDEX,
     modulation::params::LOCAL_OSC_B_WAVE_INDEX,         modulation::params::LOCAL_OSC_A_START_OFFSET,
+    modulation::params::LOCAL_OSC_B_PHASE_WIDTH,        modulation::params::LOCAL_OSC_B_START_OFFSET,
 };
 
 /// Envelope 2 on every drum synth sound: a short blip (attack 0, decay 5, sustain 0, release 0), ready to patch to
@@ -260,6 +261,12 @@ inline deluge::l10n::String brophetKnobName(int32_t slot) {
 		return STRING_FOR_BROPHET_NOISE;
 	case DrumControls::BROPHET_ANALOG:
 		return STRING_FOR_BROPHET_ANALOG;
+	case DrumControls::BROPHET_WAVE_A_SW:
+		return STRING_FOR_BROPHET_WAVE_A;
+	case DrumControls::BROPHET_WAVE_B_SW:
+		return STRING_FOR_BROPHET_WAVE_B;
+	case DrumControls::BROPHET_SYNC_SW:
+		return STRING_FOR_BROPHET_SYNC;
 	default:
 		return EMPTY_STRING;
 	}
@@ -289,6 +296,14 @@ inline deluge::l10n::String broogKnobName(int32_t slot) {
 		return STRING_FOR_BROOG_SLOP;
 	case DrumControls::BROOG_FM:
 		return STRING_FOR_BROOG_FM;
+	case DrumControls::BROOG_WAVE1_SW:
+		return STRING_FOR_BROOG_WAVE1;
+	case DrumControls::BROOG_WAVE2_SW:
+		return STRING_FOR_BROOG_WAVE2;
+	case DrumControls::BROOG_WAVE3_SW:
+		return STRING_FOR_BROOG_WAVE3;
+	case DrumControls::BROOG_SYNC_SW:
+		return STRING_FOR_BROOG_SYNC;
 	default:
 		return EMPTY_STRING;
 	}
@@ -306,6 +321,12 @@ inline deluge::l10n::String bruno106KnobName(int32_t slot) {
 		return STRING_FOR_BRUNO_NOISE;
 	case DrumControls::BRUNO_SLOP:
 		return STRING_FOR_BRUNO_SLOP;
+	case DrumControls::BRUNO_PULSE_SW:
+		return STRING_FOR_BRUNO_PULSE;
+	case DrumControls::BRUNO_SAW_SW:
+		return STRING_FOR_BRUNO_SAW;
+	case DrumControls::BRUNO_HPF_SW:
+		return STRING_FOR_BRUNO_HPF;
 	default:
 		return EMPTY_STRING;
 	}
@@ -327,6 +348,8 @@ inline deluge::l10n::String brash101KnobName(int32_t slot) {
 		return STRING_FOR_BRASH_PULSE;
 	case DrumControls::BRASH_SAW:
 		return STRING_FOR_BRASH_SAW;
+	case DrumControls::BRASH_SUB_MODE_SW:
+		return STRING_FOR_BRASH_SUB_MODE;
 	default:
 		return EMPTY_STRING;
 	}

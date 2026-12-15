@@ -381,7 +381,7 @@ void Sound::setupAsDefaultSynth(ParamManager* paramManager) {
 	doneReadingFromFile();
 }
 
-void Sound::resetOldDrumSynthControls(ParamManager* paramManager) {
+PLACE_SDRAM_TEXT void Sound::resetOldDrumSynthControls(ParamManager* paramManager) {
 	using deluge::dsp::drum_synth::DrumControls;
 	using deluge::dsp::drum_synth::kDrumControlParams;
 	if (sources[0].oscType != OscType::DRUM_SYNTH || !sources[0].drumPatch().needsControlDefaults()
@@ -404,6 +404,18 @@ void Sound::resetOldDrumSynthControls(ParamManager* paramManager) {
 		    deluge::dsp::drum_synth::isGin(patch.engine())
 		        ? DrumControls::fromValue(patch.get(deluge::dsp::drum_synth::Patch::GIN_EQ_FREQ))
 		        : 0);
+	}
+	// Saved before the Bribe engines' switches lived on params: their params hold whatever they held, so they follow
+	// the saved switches
+	if (patch.savedBeforeSwitchParams()) {
+		DrumControls controls;
+		for (int32_t i = 0; i < DrumControls::NUM_SLOTS; i++) {
+			controls.values[i] = patchedParams->getValue(kDrumControlParams[i]);
+		}
+		deluge::dsp::drum_synth::clearSwitchSlots(controls, patch.engine());
+		for (int32_t i = 0; i < DrumControls::NUM_SLOTS; i++) {
+			patchedParams->params[kDrumControlParams[i]].setCurrentValueBasicForSetup(controls.values[i]);
+		}
 	}
 }
 
@@ -3277,10 +3289,15 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	// other engine) skips it altogether.
 	{
 		namespace ds = deluge::dsp::drum_synth;
-		const ds::bruno106::Hpf hpf =
-		    (sources[0].oscType == OscType::DRUM_SYNTH && ds::isBruno106(sources[0].drumPatch().engine()))
-		        ? static_cast<ds::bruno106::Hpf>(std::min<uint8_t>(sources[0].drumPatch().get(ds::Patch::BRUNO_HPF), 3))
-		        : ds::bruno106::Hpf::FLAT;
+		ds::bruno106::Hpf hpf = ds::bruno106::Hpf::FLAT;
+		if (sources[0].oscType == OscType::DRUM_SYNTH && ds::isBruno106(sources[0].drumPatch().engine())) {
+			// Its param (automation and parameter locks) picks it above 0, else the saved switch
+			const int32_t value = ds::DrumControls::toKnob(
+			    paramManager->getPatchedParamSet()->getValue(ds::kDrumControlParams[ds::DrumControls::BRUNO_HPF_SW]));
+			const int32_t option = ds::switchFromValue(std::clamp<int32_t>((value + 0x80) >> 8, 0, 127), 4);
+			hpf = static_cast<ds::bruno106::Hpf>(
+			    (option >= 0) ? option : std::min<uint8_t>(sources[0].drumPatch().get(ds::Patch::BRUNO_HPF), 3));
+		}
 		if (hpf != ds::bruno106::Hpf::FLAT) {
 			// Its state is made the first time it's needed, straight after this render (no allocator in the render):
 			// the first buffer after switching it on goes through flat

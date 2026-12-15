@@ -34,6 +34,7 @@
 #include "gui/menu_item/battery/level.h"
 #include "gui/menu_item/bend_range/main.h"
 #include "gui/menu_item/bend_range/per_finger.h"
+#include "gui/menu_item/bribe/controls.h"
 #include "gui/menu_item/colour.h"
 #include "gui/menu_item/cpu/load.h"
 #include "gui/menu_item/cpu/voice_usage.h"
@@ -503,6 +504,11 @@ PLACE_SDRAM_BSS HorizontalMenuGroup lfoMenuGroup{{&lfo1Menu, &lfo2Menu, &lfo3Men
 // Mod FX ----------------------------------------------------------------------------------
 PLACE_SDRAM_BSS mod_fx::Type modFXTypeMenu{STRING_FOR_TYPE, STRING_FOR_MODFX_TYPE};
 PLACE_SDRAM_BSS mod_fx::BrunoChorusMode brunoChorusModeMenu{STRING_FOR_BRUNO_CHORUS_MODE};
+// BRUNO CHORUS's rate and depth (64 = its mode's own), as its Glass panel's
+PLACE_SDRAM_BSS deluge::gui::menu_item::bribe::BrunoChorusAmount brunoChorusRateMenu{STRING_FOR_BRUNO_CHORUS_RATE,
+                                                                                     false};
+PLACE_SDRAM_BSS deluge::gui::menu_item::bribe::BrunoChorusAmount brunoChorusDepthMenu{STRING_FOR_BRUNO_CHORUS_DEPTH,
+                                                                                      true};
 PLACE_SDRAM_BSS mod_fx::BrunoChorusOnOff brunoChorusOnMenu{STRING_FOR_BRUNO_CHORUS_ON, STRING_FOR_BRUNO_CHORUS};
 PLACE_SDRAM_BSS mod_fx::Rate modFXRateMenu{STRING_FOR_RATE, STRING_FOR_MODFX_RATE, params::GLOBAL_MOD_FX_RATE};
 PLACE_SDRAM_BSS mod_fx::Feedback modFXFeedbackMenu{STRING_FOR_FEEDBACK, STRING_FOR_MODFX_FEEDBACK,
@@ -517,6 +523,8 @@ PLACE_SDRAM_BSS submenu::ModFxHorizontalMenu modFXMenu{
     {
         &modFXTypeMenu,
         &brunoChorusModeMenu,
+        &brunoChorusRateMenu,
+        &brunoChorusDepthMenu,
         &modFXDepthMenu,
         &modFXRateMenu,
         &modFXFeedbackMenu,
@@ -1729,9 +1737,15 @@ PLACE_SDRAM_BSS drum_synth::RingsControl ringsDampingMenu{STRING_FOR_RINGS_DAMPI
 PLACE_SDRAM_BSS drum_synth::RingsControl ringsPositionMenu{STRING_FOR_RINGS_POSITION, XiaSlot::RINGS_POSITION};
 PLACE_SDRAM_BSS drum_synth::RingsControl ringsBowMenu{STRING_FOR_RINGS_BOW, XiaSlot::RINGS_BOW};
 PLACE_SDRAM_BSS drum_synth::RingsControl ringsDriveMenu{STRING_FOR_XIA_DRIVE, XiaSlot::RINGS_DRIVE};
-PLACE_SDRAM_BSS drum_synth::BrophetWaveA brophetWaveAMenu{STRING_FOR_BROPHET_WAVE_A};
-PLACE_SDRAM_BSS drum_synth::BrophetWaveB brophetWaveBMenu{STRING_FOR_BROPHET_WAVE_B};
-PLACE_SDRAM_BSS drum_synth::OffOn brophetSyncMenu{STRING_FOR_BROPHET_SYNC, DrumParam::BROPHET_SYNC};
+// The Bribe engines' switches are on params (see dsp::drum_synth::switchSlot): each a SwitchParam, named by a Choice
+PLACE_SDRAM_BSS drum_synth::BrophetWaveA brophetWaveAOptions{STRING_FOR_BROPHET_WAVE_A};
+PLACE_SDRAM_BSS drum_synth::BrophetWaveB brophetWaveBOptions{STRING_FOR_BROPHET_WAVE_B};
+PLACE_SDRAM_BSS drum_synth::OffOn offOnOptions{STRING_FOR_OFF, DrumParam::BROPHET_SYNC};
+PLACE_SDRAM_BSS drum_synth::SwitchParam brophetWaveAMenu{STRING_FOR_BROPHET_WAVE_A, DrumParam::BROPHET_WAVE_A,
+                                                         brophetWaveAOptions};
+PLACE_SDRAM_BSS drum_synth::SwitchParam brophetWaveBMenu{STRING_FOR_BROPHET_WAVE_B, DrumParam::BROPHET_WAVE_B,
+                                                         brophetWaveBOptions};
+PLACE_SDRAM_BSS drum_synth::SwitchParam brophetSyncMenu{STRING_FOR_BROPHET_SYNC, DrumParam::BROPHET_SYNC, offOnOptions};
 PLACE_SDRAM_BSS drum_synth::OffOn brophetLowBMenu{STRING_FOR_BROPHET_LOW_B, DrumParam::BROPHET_LOW_B};
 PLACE_SDRAM_BSS drum_synth::BrophetKeysB brophetKeysBMenu{STRING_FOR_BROPHET_KEYS_B};
 PLACE_SDRAM_BSS drum_synth::BrophetPolyModDest brophetPmDestMenu{STRING_FOR_BROPHET_PM_DEST};
@@ -1745,16 +1759,29 @@ PLACE_SDRAM_BSS drum_synth::BrophetControl brophetMixAMenu{STRING_FOR_BROPHET_MI
 PLACE_SDRAM_BSS drum_synth::BrophetControl brophetMixBMenu{STRING_FOR_BROPHET_MIX_B, XiaSlot::BROPHET_MIX_B};
 PLACE_SDRAM_BSS drum_synth::BrophetControl brophetNoiseMenu{STRING_FOR_BROPHET_NOISE, XiaSlot::BROPHET_NOISE};
 PLACE_SDRAM_BSS drum_synth::BrophetControl brophetAnalogMenu{STRING_FOR_BROPHET_ANALOG, XiaSlot::BROPHET_ANALOG};
-PLACE_SDRAM_BSS drum_synth::OffOn bruno106SawMenu{STRING_FOR_BRUNO_SAW, DrumParam::BRUNO_SAW};
-PLACE_SDRAM_BSS drum_synth::OffOn bruno106PulseMenu{STRING_FOR_BRUNO_PULSE, DrumParam::BRUNO_PULSE};
-PLACE_SDRAM_BSS drum_synth::Bruno106Control bruno106PwMenu{STRING_FOR_BRUNO_PW, XiaSlot::BRUNO_PW};
+PLACE_SDRAM_BSS drum_synth::SwitchParam bruno106SawMenu{STRING_FOR_BRUNO_SAW, DrumParam::BRUNO_SAW, offOnOptions};
+PLACE_SDRAM_BSS drum_synth::SwitchParam bruno106PulseMenu{STRING_FOR_BRUNO_PULSE, DrumParam::BRUNO_PULSE, offOnOptions};
+PLACE_SDRAM_BSS drum_synth::PwControl bruno106PwMenu{STRING_FOR_BRUNO_PW, XiaSlot::BRUNO_PW,
+                                                     deluge::dsp::drum_synth::Engine::BRUNO106};
+PLACE_SDRAM_BSS drum_synth::PwmSource bruno106PwmSrcMenu{STRING_FOR_PWM_SOURCE,
+                                                         deluge::dsp::drum_synth::Engine::BRUNO106, XiaSlot::BRUNO_PW};
 PLACE_SDRAM_BSS drum_synth::Bruno106Control bruno106SubMenu{STRING_FOR_BRUNO_SUB, XiaSlot::BRUNO_SUB};
 PLACE_SDRAM_BSS drum_synth::Bruno106Control bruno106NoiseMenu{STRING_FOR_BRUNO_NOISE, XiaSlot::BRUNO_NOISE};
 PLACE_SDRAM_BSS drum_synth::Bruno106Control bruno106SlopMenu{STRING_FOR_BRUNO_SLOP, XiaSlot::BRUNO_SLOP};
-PLACE_SDRAM_BSS drum_synth::Bruno106Hpf bruno106HpfMenu{STRING_FOR_BRUNO_HPF};
-PLACE_SDRAM_BSS drum_synth::BroogWave broogWave1Menu{STRING_FOR_BROOG_WAVE1, DrumParam::BROOG_WAVE1, false};
-PLACE_SDRAM_BSS drum_synth::BroogWave broogWave2Menu{STRING_FOR_BROOG_WAVE2, DrumParam::BROOG_WAVE2, false};
-PLACE_SDRAM_BSS drum_synth::BroogWave broogWave3Menu{STRING_FOR_BROOG_WAVE3, DrumParam::BROOG_WAVE3, true};
+PLACE_SDRAM_BSS drum_synth::Bruno106Hpf bruno106HpfOptions{STRING_FOR_BRUNO_HPF};
+namespace {
+constexpr uint8_t kBrunoHpfMenuOrder[4] = {1, 0, 2, 3}; ///< The slider's order (bass boost first) to saved, and back
+}
+PLACE_SDRAM_BSS drum_synth::SwitchParam bruno106HpfMenu{STRING_FOR_BRUNO_HPF, DrumParam::BRUNO_HPF, bruno106HpfOptions,
+                                                        kBrunoHpfMenuOrder};
+PLACE_SDRAM_BSS drum_synth::BroogWave broogWave12Options{STRING_FOR_BROOG_WAVE1, DrumParam::BROOG_WAVE1, false};
+PLACE_SDRAM_BSS drum_synth::BroogWave broogWave3Options{STRING_FOR_BROOG_WAVE3, DrumParam::BROOG_WAVE3, true};
+PLACE_SDRAM_BSS drum_synth::SwitchParam broogWave1Menu{STRING_FOR_BROOG_WAVE1, DrumParam::BROOG_WAVE1,
+                                                       broogWave12Options};
+PLACE_SDRAM_BSS drum_synth::SwitchParam broogWave2Menu{STRING_FOR_BROOG_WAVE2, DrumParam::BROOG_WAVE2,
+                                                       broogWave12Options};
+PLACE_SDRAM_BSS drum_synth::SwitchParam broogWave3Menu{STRING_FOR_BROOG_WAVE3, DrumParam::BROOG_WAVE3,
+                                                       broogWave3Options};
 PLACE_SDRAM_BSS drum_synth::BroogRange broogRange1Menu{STRING_FOR_BROOG_RANGE1, DrumParam::BROOG_RANGE1};
 PLACE_SDRAM_BSS drum_synth::BroogRange broogRange2Menu{STRING_FOR_BROOG_RANGE2, DrumParam::BROOG_RANGE2};
 PLACE_SDRAM_BSS drum_synth::BroogRange broogRange3Menu{STRING_FOR_BROOG_RANGE3, DrumParam::BROOG_RANGE3};
@@ -1772,14 +1799,23 @@ PLACE_SDRAM_BSS drum_synth::OffOn broogOscModMenu{STRING_FOR_BROOG_OSC_MOD, Drum
 PLACE_SDRAM_BSS drum_synth::OffOn broogFilterModMenu{STRING_FOR_BROOG_FILTER_MOD, DrumParam::BROOG_FILTER_MOD};
 PLACE_SDRAM_BSS drum_synth::BroogControl broogSlopMenu{STRING_FOR_BROOG_SLOP, XiaSlot::BROOG_SLOP};
 PLACE_SDRAM_BSS drum_synth::BroogControl broogFmMenu{STRING_FOR_BROOG_FM, XiaSlot::BROOG_FM};
-PLACE_SDRAM_BSS drum_synth::OffOn broogSyncMenu{STRING_FOR_BROOG_SYNC, DrumParam::BROOG_SYNC};
+PLACE_SDRAM_BSS drum_synth::SwitchParam broogSyncMenu{STRING_FOR_BROOG_SYNC, DrumParam::BROOG_SYNC, offOnOptions};
 PLACE_SDRAM_BSS drum_synth::Brash101Control brash101PulseMenu{STRING_FOR_BRASH_PULSE, XiaSlot::BRASH_PULSE};
 PLACE_SDRAM_BSS drum_synth::Brash101Control brash101SawMenu{STRING_FOR_BRASH_SAW, XiaSlot::BRASH_SAW};
 PLACE_SDRAM_BSS drum_synth::Brash101Control brash101SubMenu{STRING_FOR_BRASH_SUB, XiaSlot::BRASH_SUB};
 PLACE_SDRAM_BSS drum_synth::Brash101Control brash101NoiseMenu{STRING_FOR_BRASH_NOISE, XiaSlot::BRASH_NOISE};
-PLACE_SDRAM_BSS drum_synth::Brash101Control brash101PwMenu{STRING_FOR_BRASH_PW, XiaSlot::BRASH_PW};
+PLACE_SDRAM_BSS drum_synth::PwControl brash101PwMenu{STRING_FOR_BRASH_PW, XiaSlot::BRASH_PW,
+                                                     deluge::dsp::drum_synth::Engine::BRASH101};
+PLACE_SDRAM_BSS drum_synth::PwmSource brash101PwmSrcMenu{STRING_FOR_PWM_SOURCE,
+                                                         deluge::dsp::drum_synth::Engine::BRASH101, XiaSlot::BRASH_PW};
 PLACE_SDRAM_BSS drum_synth::Brash101Control brash101SlopMenu{STRING_FOR_BRASH_SLOP, XiaSlot::BRASH_SLOP};
-PLACE_SDRAM_BSS drum_synth::Brash101SubMode brash101SubModeMenu{STRING_FOR_BRASH_SUB_MODE};
+PLACE_SDRAM_BSS drum_synth::Brash101SubMode brash101SubModeOptions{STRING_FOR_BRASH_SUB_MODE};
+PLACE_SDRAM_BSS drum_synth::SwitchParam brash101SubModeMenu{STRING_FOR_BRASH_SUB_MODE, DrumParam::BRASH_SUB_MODE,
+                                                            brash101SubModeOptions};
+// The Bribesynth control schema (2026-12-15): BRUNO CHORUS's rate and depth (in its MOD FX menu), osc 2 as osc 1's
+// BRIBERSAW / CHIP (the editor's OSC 2 column, as Glass's switch), BROOG's DECAY switch
+PLACE_SDRAM_BSS deluge::gui::menu_item::bribe::Osc2Same osc2SameMenu{STRING_FOR_SCHEMA_OSC2_TYPE};
+PLACE_SDRAM_BSS drum_synth::BroogDecaySwitch broogDecaySwMenu{STRING_FOR_BROOG_DECAY_SW};
 PLACE_SDRAM_BSS KitGateOut kitGateOutMenu{STRING_FOR_KIT_GATE_OUT};
 PLACE_SDRAM_BSS LinkClips linkClipsMenu{STRING_FOR_LINK_CLIPS};
 PLACE_SDRAM_BSS LinkClipsRow linkClipsRowMenu{STRING_FOR_LINK_CLIPS};
@@ -1908,6 +1944,7 @@ PLACE_SDRAM_BSS menu_item::Submenu drumSynthMenu{
         &bruno106SawMenu,
         &bruno106PulseMenu,
         &bruno106PwMenu,
+        &bruno106PwmSrcMenu,
         &bruno106SubMenu,
         &bruno106NoiseMenu,
         &bruno106SlopMenu,
@@ -1937,9 +1974,11 @@ PLACE_SDRAM_BSS menu_item::Submenu drumSynthMenu{
         &brash101SubModeMenu,
         &brash101NoiseMenu,
         &brash101PwMenu,
+        &brash101PwmSrcMenu,
         &brash101SlopMenu,
         &broogFmMenu,
         &broogSlopMenu,
+        &broogDecaySwMenu,
         &drumSnappyDecayMenu,
     },
 };
@@ -2104,8 +2143,45 @@ PLACE_SDRAM_DATA std::array<DrumColumn, 15> drumEditorTribeLayout{{
     {&trCrushMenu, DrumKind::NUMBER, DrumGroup::OSC},
     {&source0TransposeMenu, DrumKind::NUMBER, DrumGroup::SOUND, -2400, 2400, 100, 100},
 }};
-// RINGS: the model, its four knobs, bow and drive, then the Deluge's tuning, amp envelope and filter
-PLACE_SDRAM_DATA std::array<DrumColumn, 12> drumEditorRingsLayout{{
+// The Bribesynths (2026-12-15 schema): each synth's ENGINE page(s), in its Glass panel's order, padded to whole pages,
+// then the VOICE and ENV pages, the same on every synth, so only the first page changes from synth to synth. A column
+// the sound doesn't use (the 303's Deluge filter, a kit row's glide) is dark and skipped.
+extern tb303::Param tb303EnvModMenu;
+extern tb303::Param tb303DecayMenu;
+extern tb303::Param tb303AccentMenu;
+extern tb303::Param tb303WaveformMenu;
+extern tb303::Param tb303SlideMenu;
+extern tb303::Param tb303DriveMenu;
+extern tb303::Param tb303AmpDecayMenu;
+extern tb303::Param tb303CutoffMenu;
+extern tb303::Param tb303ResonanceMenu;
+extern tb303::Filter tb303FilterMenu;
+extern tb303::Oversampling tb303OversamplingMenu;
+extern tb303::Param tb303AccentDecayMenu;
+extern tb303::Param tb303SoftAttackMenu;
+extern tb303::Param tb303TrackingMenu;
+extern tb303::Param tb303FilterFmMenu;
+extern tb303::Switch tb303ClipperMenu;
+extern tb303::Switch tb303SweepMenu;
+extern tb303::Switch tb303AccentSweepMenu;
+extern tb303::Switch tb303HiResoMenu;
+extern tb303::Switch tb303RangeMenu;
+extern tb303::Menu tb303Menu;
+extern patched_param::Integer volumeMenu;
+#define BRIBE_GAP                                                                                                      \
+	DrumColumn {                                                                                                       \
+		nullptr, DrumKind::NUMBER, DrumGroup::SOUND                                                                    \
+	}
+#define BRIBE_COL(item, kind, group, label)                                                                            \
+	DrumColumn {                                                                                                       \
+		&(item), DrumKind::kind, DrumGroup::group, 0, 0, 1, 1, label                                                   \
+	}
+#define BRIBE_GAPS_4 BRIBE_GAP, BRIBE_GAP, BRIBE_GAP, BRIBE_GAP
+#define NO_LABEL l10n::String::EMPTY_STRING
+// Each Bribesynth's editor holds its engine's controls only, in its Glass panel's order. The Deluge's own (tuning,
+// filter, envelopes, LFOs, FX) stay on their usual pads and menus.
+// RINGS: the model, strings per voice, its four knobs, bow and drive
+PLACE_SDRAM_DATA std::array<DrumColumn, 8> drumEditorRingsLayout{{
     {&ringsModelMenu, DrumKind::CHOICE, DrumGroup::OSC},
     {&ringsPolyMenu, DrumKind::CHOICE, DrumGroup::OSC},
     {&ringsStructureMenu, DrumKind::NUMBER, DrumGroup::MOD},
@@ -2114,75 +2190,150 @@ PLACE_SDRAM_DATA std::array<DrumColumn, 12> drumEditorRingsLayout{{
     {&ringsPositionMenu, DrumKind::NUMBER, DrumGroup::MOD2},
     {&ringsBowMenu, DrumKind::NUMBER, DrumGroup::NOISE},
     {&ringsDriveMenu, DrumKind::NUMBER, DrumGroup::TRANSIENT},
-    {&source0TransposeMenu, DrumKind::NUMBER, DrumGroup::SOUND, -2400, 2400, 100, 100},
-    {&env1ReleaseMenu, DrumKind::NUMBER, DrumGroup::SOUND},
-    {&lpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
-    {&hpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
 }};
-// BROPHET: in the shortcut pads' order: osc A (wave, pulse width, level), osc B (wave, frequency, fine, pulse width,
-// level), sync and noise, poly mod from osc B and the envelope, then the Deluge's filter (the BROPHET one when picked)
-PLACE_SDRAM_DATA std::array<DrumColumn, 14> drumEditorBrophetLayout{{
-    {&brophetWaveAMenu, DrumKind::CHOICE, DrumGroup::OSC},
+// BROPHET, as its panel: poly mod (filter env, osc B, destination), osc A (wave, pulse width, sync), osc B (frequency,
+// fine, wave, pulse width, low freq, keyboard), the mixer (osc A, osc B, noise), analog. Osc A's frequency is TUNE.
+PLACE_SDRAM_DATA std::array<DrumColumn, 16> drumEditorBrophetLayout{{
+    {&brophetPmEnvMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&brophetPmOscBMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&brophetPmDestMenu, DrumKind::CHOICE, DrumGroup::MOD2},
+    {&brophetWaveAMenu, DrumKind::SWITCH, DrumGroup::OSC},
     {&brophetPwAMenu, DrumKind::NUMBER, DrumGroup::OSC},
-    {&brophetMixAMenu, DrumKind::NUMBER, DrumGroup::OSC},
-    {&brophetWaveBMenu, DrumKind::CHOICE, DrumGroup::PITCH},
+    {&brophetSyncMenu, DrumKind::SWITCH, DrumGroup::OSC},
     {&brophetFreqBMenu, DrumKind::NUMBER, DrumGroup::PITCH},
     {&brophetFineBMenu, DrumKind::NUMBER, DrumGroup::PITCH},
+    {&brophetWaveBMenu, DrumKind::SWITCH, DrumGroup::PITCH},
     {&brophetPwBMenu, DrumKind::NUMBER, DrumGroup::PITCH},
-    {&brophetMixBMenu, DrumKind::NUMBER, DrumGroup::PITCH},
-    {&brophetSyncMenu, DrumKind::CHOICE, DrumGroup::NOISE},
+    {&brophetLowBMenu, DrumKind::CHOICE, DrumGroup::PITCH},
+    {&brophetKeysBMenu, DrumKind::CHOICE, DrumGroup::PITCH},
+    {&brophetMixAMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&brophetMixBMenu, DrumKind::NUMBER, DrumGroup::NOISE},
     {&brophetNoiseMenu, DrumKind::NUMBER, DrumGroup::NOISE},
-    {&brophetPmOscBMenu, DrumKind::NUMBER, DrumGroup::MOD2},
-    {&brophetPmEnvMenu, DrumKind::NUMBER, DrumGroup::MOD2},
-    {&lpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
-    {&lpfResMenu, DrumKind::NUMBER, DrumGroup::SOUND},
+    {&brophetAnalogMenu, DrumKind::NUMBER, DrumGroup::TRANSIENT},
 }};
-// BRUNO106: the DCO's switches and sliders as on its panel (saw, pulse, width, sub, noise), slop, then the Deluge's
-// filter (the BRUNO106 one when picked)
-PLACE_SDRAM_DATA std::array<DrumColumn, 9> drumEditorBruno106Layout{{
-    {&bruno106SawMenu, DrumKind::CHOICE, DrumGroup::OSC},
-    {&bruno106PulseMenu, DrumKind::CHOICE, DrumGroup::OSC},
+// BRUNO106, as its panel: the DCO (pulse width, its PWM source, pulse and saw, sub, noise), the HPF, slop. Range is
+// TUNE; BRUNO CHORUS is in the MOD FX menu.
+PLACE_SDRAM_DATA std::array<DrumColumn, 8> drumEditorBruno106Layout{{
     {&bruno106PwMenu, DrumKind::NUMBER, DrumGroup::OSC},
-    {&bruno106SubMenu, DrumKind::NUMBER, DrumGroup::PITCH},
+    {&bruno106PwmSrcMenu, DrumKind::CHOICE, DrumGroup::OSC},
+    {&bruno106PulseMenu, DrumKind::SWITCH, DrumGroup::PITCH},
+    {&bruno106SawMenu, DrumKind::SWITCH, DrumGroup::PITCH},
+    {&bruno106SubMenu, DrumKind::NUMBER, DrumGroup::NOISE},
     {&bruno106NoiseMenu, DrumKind::NUMBER, DrumGroup::NOISE},
-    {&bruno106SlopMenu, DrumKind::NUMBER, DrumGroup::MOD2},
-    {&bruno106HpfMenu, DrumKind::CHOICE, DrumGroup::SOUND},
-    {&lpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
-    {&lpfResMenu, DrumKind::NUMBER, DrumGroup::SOUND},
+    {&bruno106HpfMenu, DrumKind::SWITCH, DrumGroup::SOUND},
+    {&bruno106SlopMenu, DrumKind::NUMBER, DrumGroup::TRANSIENT},
 }};
-// BROOG: the panel left to right: each oscillator's range, waveform, (frequency) and mixer volume, the noise, the
-// modulation wheel and mix, then the Deluge's filter (the BROOG ladder when picked)
-PLACE_SDRAM_DATA std::array<DrumColumn, 16> drumEditorBroogLayout{{
+// BROOG, as its panel: the controllers (modulation mix and wheel), the oscillator bank (range, wave, and 2 and 3's
+// frequency), OSCILLATOR MODULATION and OSC 3 CONTROL, the mixer and the noise colour, the modifiers' FILTER MODULATION
+// and DECAY switch, then the Bribe mods (sync, FM, slop). Two pages.
+PLACE_SDRAM_DATA std::array<DrumColumn, 22> drumEditorBroogLayout{{
+    {&broogModMixMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&broogModAmountMenu, DrumKind::NUMBER, DrumGroup::MOD2},
     {&broogRange1Menu, DrumKind::CHOICE, DrumGroup::OSC},
-    {&broogWave1Menu, DrumKind::CHOICE, DrumGroup::OSC},
-    {&broogMix1Menu, DrumKind::NUMBER, DrumGroup::OSC},
+    {&broogWave1Menu, DrumKind::SWITCH, DrumGroup::OSC},
     {&broogRange2Menu, DrumKind::CHOICE, DrumGroup::PITCH},
     {&broogFreq2Menu, DrumKind::NUMBER, DrumGroup::PITCH},
-    {&broogWave2Menu, DrumKind::CHOICE, DrumGroup::PITCH},
-    {&broogMix2Menu, DrumKind::NUMBER, DrumGroup::PITCH},
+    {&broogWave2Menu, DrumKind::SWITCH, DrumGroup::PITCH},
     {&broogRange3Menu, DrumKind::CHOICE, DrumGroup::MOD},
     {&broogFreq3Menu, DrumKind::NUMBER, DrumGroup::MOD},
-    {&broogWave3Menu, DrumKind::CHOICE, DrumGroup::MOD},
-    {&broogMix3Menu, DrumKind::NUMBER, DrumGroup::MOD},
+    {&broogWave3Menu, DrumKind::SWITCH, DrumGroup::MOD},
+    {&broogOscModMenu, DrumKind::CHOICE, DrumGroup::MOD2},
+    {&broogOsc3KeysMenu, DrumKind::CHOICE, DrumGroup::MOD},
+    {&broogMix1Menu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&broogMix2Menu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&broogMix3Menu, DrumKind::NUMBER, DrumGroup::NOISE},
     {&broogNoiseMenu, DrumKind::NUMBER, DrumGroup::NOISE},
-    {&broogModAmountMenu, DrumKind::NUMBER, DrumGroup::MOD2},
-    {&broogModMixMenu, DrumKind::NUMBER, DrumGroup::MOD2},
-    {&lpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
-    {&lpfResMenu, DrumKind::NUMBER, DrumGroup::SOUND},
+    {&broogPinkMenu, DrumKind::CHOICE, DrumGroup::NOISE},
+    {&broogFilterModMenu, DrumKind::CHOICE, DrumGroup::SOUND},
+    {&broogDecaySwMenu, DrumKind::CHOICE, DrumGroup::XIA_ENVELOPE},
+    {&broogSyncMenu, DrumKind::SWITCH, DrumGroup::TRANSIENT},
+    {&broogFmMenu, DrumKind::NUMBER, DrumGroup::TRANSIENT},
+    {&broogSlopMenu, DrumKind::NUMBER, DrumGroup::TRANSIENT},
 }};
-// BRASH101: the SOURCE MIXER left to right (pulse, saw, sub, noise), the sub's switch, the pulse width, slop, then the
-// Deluge's filter (the BRASH101 one when picked)
-PLACE_SDRAM_DATA std::array<DrumColumn, 9> drumEditorBrash101Layout{{
-    {&brash101PulseMenu, DrumKind::NUMBER, DrumGroup::OSC},
-    {&brash101SawMenu, DrumKind::NUMBER, DrumGroup::OSC},
-    {&brash101SubMenu, DrumKind::NUMBER, DrumGroup::PITCH},
-    {&brash101SubModeMenu, DrumKind::CHOICE, DrumGroup::PITCH},
-    {&brash101NoiseMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+// BRASH101, as its panel: the VCO (pulse width, its PWM source), the SOURCE MIXER (pulse, saw, sub, its switch,
+// noise), slop. Range is TUNE, VCO MOD is the Deluge's vibrato.
+PLACE_SDRAM_DATA std::array<DrumColumn, 8> drumEditorBrash101Layout{{
     {&brash101PwMenu, DrumKind::NUMBER, DrumGroup::OSC},
-    {&brash101SlopMenu, DrumKind::NUMBER, DrumGroup::MOD2},
-    {&lpfFreqMenu, DrumKind::NUMBER, DrumGroup::SOUND},
-    {&lpfResMenu, DrumKind::NUMBER, DrumGroup::SOUND},
+    {&brash101PwmSrcMenu, DrumKind::CHOICE, DrumGroup::OSC},
+    {&brash101PulseMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&brash101SawMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&brash101SubMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&brash101SubModeMenu, DrumKind::SWITCH, DrumGroup::NOISE},
+    {&brash101NoiseMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&brash101SlopMenu, DrumKind::NUMBER, DrumGroup::TRANSIENT},
 }};
+// 303, as its panel: its knobs (cutoff and resonance are the Deluge's LPF), filter, then Shikaka Piranha's knobs and
+// switches, and oversampling
+PLACE_SDRAM_DATA std::array<DrumColumn, 27> drumEditorTb303Layout{{
+    {&tb303CutoffMenu, DrumKind::NUMBER, DrumGroup::PITCH},
+    {&tb303ResonanceMenu, DrumKind::NUMBER, DrumGroup::PITCH},
+    {&tb303EnvModMenu, DrumKind::NUMBER, DrumGroup::MOD},
+    {&tb303DecayMenu, DrumKind::NUMBER, DrumGroup::MOD},
+    {&tb303AccentMenu, DrumKind::NUMBER, DrumGroup::TRANSIENT},
+    {&tb303WaveformMenu, DrumKind::NUMBER, DrumGroup::OSC},
+    {&tb303SlideMenu, DrumKind::NUMBER, DrumGroup::OSC},
+    {&tb303DriveMenu, DrumKind::NUMBER, DrumGroup::NOISE},
+    {&tb303AmpDecayMenu, DrumKind::NUMBER, DrumGroup::XIA_ENVELOPE},
+    {&tb303FilterMenu, DrumKind::CHOICE, DrumGroup::PITCH},
+    BRIBE_GAPS_4,
+    BRIBE_GAP,
+    BRIBE_GAP,
+    {&tb303AccentDecayMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&tb303SoftAttackMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&tb303TrackingMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&tb303FilterFmMenu, DrumKind::NUMBER, DrumGroup::MOD2},
+    {&tb303ClipperMenu, DrumKind::CHOICE, DrumGroup::TRANSIENT},
+    {&tb303SweepMenu, DrumKind::CHOICE, DrumGroup::TRANSIENT},
+    {&tb303AccentSweepMenu, DrumKind::CHOICE, DrumGroup::TRANSIENT},
+    {&tb303HiResoMenu, DrumKind::CHOICE, DrumGroup::TRANSIENT},
+    {&tb303RangeMenu, DrumKind::CHOICE, DrumGroup::TRANSIENT},
+    {&tb303OversamplingMenu, DrumKind::CHOICE, DrumGroup::SOUND},
+}};
+// BRIBERSAW, as its panel: osc 1 (detune, shape, shift, density, width, sub, sub shape, level), osc 2 (on, detune,
+// shift, density, shape, tune, level)
+PLACE_SDRAM_DATA std::array<DrumColumn, 15> drumEditorBribersawLayout{{
+    BRIBE_COL(source0WaveIndexMenu, NUMBER, OSC, STRING_FOR_BRIBERSAW_DETUNE),
+    BRIBE_COL(osc0PulseWidthMenu, NUMBER, OSC, STRING_FOR_BRIBERSAW_SHAPE),
+    BRIBE_COL(source0FeedbackMenu, NUMBER, OSC, STRING_FOR_BRIBERSAW_SHIFT),
+    BRIBE_COL(osc0BribersawDensityMenu, NUMBER, OSC, NO_LABEL),
+    BRIBE_COL(osc0BribersawWidthMenu, NUMBER, OSC, NO_LABEL),
+    BRIBE_COL(osc0BribersawSubMenu, NUMBER, NOISE, NO_LABEL),
+    BRIBE_COL(osc0BribersawSubShapeMenu, CHOICE, NOISE, NO_LABEL),
+    BRIBE_COL(source0VolumeMenu, NUMBER, OSC, STRING_FOR_SCHEMA_LEVEL),
+    BRIBE_COL(osc2SameMenu, CHOICE, PITCH, STRING_FOR_SCHEMA_OSC2_TYPE),
+    BRIBE_COL(source1WaveIndexMenu, NUMBER, PITCH, STRING_FOR_BRIBERSAW_DETUNE),
+    BRIBE_COL(source1FeedbackMenu, NUMBER, PITCH, STRING_FOR_BRIBERSAW_SHIFT),
+    BRIBE_COL(osc1BribersawDensityMenu, NUMBER, PITCH, NO_LABEL),
+    BRIBE_COL(osc1PulseWidthMenu, NUMBER, PITCH, STRING_FOR_BRIBERSAW_SHAPE),
+    DrumColumn{&source1TransposeMenu, DrumKind::NUMBER, DrumGroup::PITCH, -2400, 2400, 100, 100,
+               STRING_FOR_SCHEMA_OSC2_TUNE},
+    BRIBE_COL(source1VolumeMenu, NUMBER, PITCH, STRING_FOR_SCHEMA_OSC2_LEVEL),
+}};
+// CHIP, as its panel: osc 1 (wave, duty, sync, model, macro, speed, vol steps, level), osc 2 (on, wave, duty, sync,
+// model, tune, level), the noise
+PLACE_SDRAM_DATA std::array<DrumColumn, 16> drumEditorChipLayout{{
+    BRIBE_COL(source0WaveIndexMenu, NUMBER, OSC, STRING_FOR_CHIP_WAVE),
+    BRIBE_COL(osc0PulseWidthMenu, NUMBER, OSC, STRING_FOR_CHIP_DUTY),
+    BRIBE_COL(source0FeedbackMenu, NUMBER, OSC, STRING_FOR_CHIP_SYNC),
+    BRIBE_COL(osc0ChipModelMenu, CHOICE, OSC, NO_LABEL),
+    BRIBE_COL(osc0ChipMacroMenu, CHOICE, OSC, NO_LABEL),
+    BRIBE_COL(osc0ChipSpeedMenu, NUMBER, OSC, NO_LABEL),
+    BRIBE_COL(osc0ChipVolStepsMenu, CHOICE, OSC, NO_LABEL),
+    BRIBE_COL(source0VolumeMenu, NUMBER, OSC, STRING_FOR_SCHEMA_LEVEL),
+    BRIBE_COL(osc2SameMenu, CHOICE, PITCH, STRING_FOR_SCHEMA_OSC2_TYPE),
+    BRIBE_COL(source1WaveIndexMenu, NUMBER, PITCH, STRING_FOR_CHIP_WAVE),
+    BRIBE_COL(osc1PulseWidthMenu, NUMBER, PITCH, STRING_FOR_CHIP_DUTY),
+    BRIBE_COL(source1FeedbackMenu, NUMBER, PITCH, STRING_FOR_CHIP_SYNC),
+    BRIBE_COL(osc1ChipModelMenu, CHOICE, PITCH, NO_LABEL),
+    DrumColumn{&source1TransposeMenu, DrumKind::NUMBER, DrumGroup::PITCH, -2400, 2400, 100, 100,
+               STRING_FOR_SCHEMA_OSC2_TUNE},
+    BRIBE_COL(source1VolumeMenu, NUMBER, PITCH, STRING_FOR_SCHEMA_OSC2_LEVEL),
+    BRIBE_COL(noiseMenu, NUMBER, NOISE, STRING_FOR_SCHEMA_NOISE),
+}};
+#undef BRIBE_GAP
+#undef BRIBE_COL
+#undef BRIBE_GAPS_4
+#undef NO_LABEL
 
 // Drum synth shortcut pads. On a drum synth sound, the MOD1 and MOD2 columns hold the standard layout, the same on
 // every engine: from the bottom of MOD1 up, decay, drive, pitch, pitch envelope amount and speed, character A and B and
@@ -2286,90 +2437,67 @@ struct SynthLayout {
 	DrumEngine engine;
 	SynthColumns pads;
 };
+// The Bribesynth pad schema (2026-12-15): every engine on these four columns only, the same on each. Row 1 is a level,
+// row 2 always an oscillator's tuning, row 3 its wave or type, row 4 its pulse width (or range), row 8 noise or sync,
+// as the stock OSC pads; what has no osc pad to match goes on FM MOD 1 and 2. Everything from the ENV columns on is the
+// Deluge's own. Settings with no pad are in the engine's menu and editor.
 PLACE_SDRAM_DATA SynthLayout synthLayouts[] = {
-    // RINGS: the Deluge's own level and tuning, the model as osc 1's type. FM MOD 1 holds the resonator: drive on its
-    // level, structure (the partials' tuning, or the chord) on its transpose, brightness, position on its phase and
-    // damping on its feedback. FM MOD 2: the bow on its level, the strings per voice.
+    // RINGS: the Deluge's own level and tuning, the model as osc 1's type, its knobs up the column, bow on top. OSC2:
+    // the strings per voice by type, drive by feedback.
     {DrumEngine::RINGS,
      {{
-         // OSC1: level, transpose, type
-         {&source0VolumeMenu, &source0TransposeMenu, &ringsModelMenu, nullptr, nullptr, nullptr, nullptr, nullptr},
-         // OSC2: nothing
+         {&source0VolumeMenu, &source0TransposeMenu, &ringsModelMenu, &ringsStructureMenu, &ringsPositionMenu,
+          &ringsDampingMenu, &ringsBrightnessMenu, &ringsBowMenu},
+         {nullptr, nullptr, &ringsPolyMenu, nullptr, nullptr, &ringsDriveMenu, nullptr, nullptr},
          {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
-         // FM MOD 1: level, transpose, -, -, phase, feedback
-         {&ringsDriveMenu, &ringsStructureMenu, &ringsBrightnessMenu, nullptr, &ringsPositionMenu, &ringsDampingMenu,
-          nullptr, nullptr},
-         // FM MOD 2: level, -, -
-         {&ringsBowMenu, nullptr, &ringsPolyMenu, nullptr, nullptr, nullptr, nullptr, nullptr},
+         {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
      }}},
-    // BROPHET: osc A on OSC1 (its mixer level, the tuning, wave, pulse width, and the noise level on the noise pad),
-    // osc B on OSC2 (its mixer level, frequency on transpose, wave, pulse width, sync on the sync pad). FM MOD 1 is osc
-    // B as a modulator: poly mod from osc B on its level, osc B's fine tune, low range and keyboard. FM MOD 2 is the
-    // envelope: poly mod from it on its level, analog drift on its transpose, the poly mod destination on mod dest.
+    // BROPHET: osc A on OSC1 (mixer level, tuning, wave, pulse width, analog, noise), osc B on OSC2 (mixer level,
+    // frequency, wave, pulse width, fine, low freq, keyboard, sync). FM MOD 1 is the poly mod: from the filter
+    // envelope,
+    // from osc B, its destination.
     {DrumEngine::BROPHET,
      {{
-         // OSC1: level, transpose, type, pulse width, -, -, -, noise
-         {&brophetMixAMenu, &source0TransposeMenu, &brophetWaveAMenu, &brophetPwAMenu, nullptr, nullptr, nullptr,
-          &brophetNoiseMenu},
-         // OSC2: level, transpose, type, pulse width, -, -, -, sync
-         {&brophetMixBMenu, &brophetFreqBMenu, &brophetWaveBMenu, &brophetPwBMenu, nullptr, nullptr, nullptr,
-          &brophetSyncMenu},
-         // FM MOD 1: level, transpose, -, -
-         {&brophetPmOscBMenu, &brophetFineBMenu, &brophetLowBMenu, &brophetKeysBMenu, nullptr, nullptr, nullptr,
-          nullptr},
-         // FM MOD 2: level, transpose, -, -, -, -, mod dest
-         {&brophetPmEnvMenu, &brophetAnalogMenu, nullptr, nullptr, nullptr, nullptr, &brophetPmDestMenu, nullptr},
+         {&brophetMixAMenu, &source0TransposeMenu, &brophetWaveAMenu, &brophetPwAMenu, nullptr, &brophetAnalogMenu,
+          nullptr, &brophetNoiseMenu},
+         {&brophetMixBMenu, &brophetFreqBMenu, &brophetWaveBMenu, &brophetPwBMenu, &brophetFineBMenu, &brophetLowBMenu,
+          &brophetKeysBMenu, &brophetSyncMenu},
+         {&brophetPmEnvMenu, &brophetPmOscBMenu, &brophetPmDestMenu, nullptr, nullptr, nullptr, nullptr, nullptr},
+         {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
      }}},
-    // BRUNO106: one DCO. OSC1 holds it: the Deluge's own level and tuning, the saw switch as its type, the pulse width,
-    // the noise level on the noise pad. OSC2 holds the DCO's other waves: the sub level on its level, the pulse switch
-    // as its type, and the pulse width again. FM MOD 1: the HPF, BRUNO CHORUS on / off and its mode. FM MOD 2: slop on
-    // its transpose (as BROPHET's analog drift).
+    // BRUNO106: one DCO on OSC1 (the Deluge's level and tuning, the pulse switch, its width, the PWM source, slop,
+    // noise), OSC2 the sub level, the saw switch and the HPF. BRUNO CHORUS stays in the MOD FX slot.
     {DrumEngine::BRUNO106,
      {{
-         // OSC1: level, transpose, type, pulse width, -, -, -, noise
-         {&source0VolumeMenu, &source0TransposeMenu, &bruno106SawMenu, &bruno106PwMenu, nullptr, nullptr, nullptr,
-          &bruno106NoiseMenu},
-         // OSC2: level, -, type, pulse width
-         {&bruno106SubMenu, nullptr, &bruno106PulseMenu, &bruno106PwMenu, nullptr, nullptr, nullptr, nullptr},
-         // FM MOD 1: the panel's right half, bottom up: HPF, chorus on / off (each press flips it), chorus mode
-         {&bruno106HpfMenu, &brunoChorusOnMenu, &brunoChorusModeMenu, nullptr, nullptr, nullptr, nullptr, nullptr},
-         // FM MOD 2: -, transpose
-         {nullptr, &bruno106SlopMenu, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
+         {&source0VolumeMenu, &source0TransposeMenu, &bruno106PulseMenu, &bruno106PwMenu, &bruno106PwmSrcMenu,
+          &bruno106SlopMenu, nullptr, &bruno106NoiseMenu},
+         {&bruno106SubMenu, nullptr, &bruno106SawMenu, nullptr, nullptr, &bruno106HpfMenu, nullptr, nullptr},
+         {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
+         {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
      }}},
-    // BROOG: oscillators 1 and 2 on OSC1 and OSC2 (mixer volume on level, the Deluge's tuning and oscillator 2's
-    // FREQUENCY on transpose, waveform on type, range on pulse width), the noise and sync on their pads. FM MOD 1 is
-    // oscillator 3, the modulator: as the others, OSC 3 CONTROL on its phase, 3 > 1 FM on its feedback. FM MOD 2 is the
-    // modulation: the wheel on its level, slop on its transpose, MODULATION MIX, the noise's colour, FILTER MOD on its
-    // feedback and OSC MOD on mod dest.
+    // BROOG: oscillators 1, 2 and 3 on OSC1, OSC2 and FM MOD 1, each the same (mixer volume, tuning or FREQUENCY,
+    // waveform, range), slop, the noise colour and level on OSC1, sync on OSC2's sync pad, 3 > 1 FM and OSC 3 CONTROL
+    // above oscillator 3. FM MOD 2 is the modulation: the wheel, OSC MOD, FILTER MOD, the DECAY switch, MODULATION MIX.
     {DrumEngine::BROOG,
      {{
-         // OSC1: level, transpose, type, pulse width, -, -, -, noise
-         {&broogMix1Menu, &source0TransposeMenu, &broogWave1Menu, &broogRange1Menu, nullptr, nullptr, nullptr,
-          &broogNoiseMenu},
-         // OSC2: level, transpose, type, pulse width, -, -, -, sync
+         {&broogMix1Menu, &source0TransposeMenu, &broogWave1Menu, &broogRange1Menu, nullptr, &broogSlopMenu,
+          &broogPinkMenu, &broogNoiseMenu},
          {&broogMix2Menu, &broogFreq2Menu, &broogWave2Menu, &broogRange2Menu, nullptr, nullptr, nullptr,
           &broogSyncMenu},
-         // FM MOD 1: level, transpose, -, -, phase, feedback
-         {&broogMix3Menu, &broogFreq3Menu, &broogWave3Menu, &broogRange3Menu, &broogOsc3KeysMenu, &broogFmMenu, nullptr,
+         {&broogMix3Menu, &broogFreq3Menu, &broogWave3Menu, &broogRange3Menu, &broogFmMenu, &broogOsc3KeysMenu, nullptr,
           nullptr},
-         // FM MOD 2: level, transpose, -, -, -, feedback, mod dest
-         {&broogModAmountMenu, &broogSlopMenu, &broogModMixMenu, &broogPinkMenu, nullptr, &broogFilterModMenu,
-          &broogOscModMenu, nullptr},
+         {&broogModAmountMenu, nullptr, &broogOscModMenu, &broogFilterModMenu, &broogDecaySwMenu, &broogModMixMenu,
+          nullptr, nullptr},
      }}},
-    // BRASH101: one VCO and its source mixer. OSC1 is the pulse: its level, the Deluge's tuning (RANGE), its width,
-    // the noise on the noise pad. OSC2 is the saw. FM MOD 1 is the sub: its level and its switch on type. FM MOD 2:
-    // slop on its transpose, as BRUNO106. Porta, polyphony (TRIG) and the LFO are the Deluge's own pads.
+    // BRASH101: one VCO and its source mixer. OSC1 is the pulse (its level, the tuning, its width, the PWM source,
+    // slop, noise), OSC2 the saw's level, FM MOD 1 the sub (level, its switch).
     {DrumEngine::BRASH101,
      {{
-         // OSC1: level, transpose, -, pulse width, -, -, -, noise
-         {&brash101PulseMenu, &source0TransposeMenu, nullptr, &brash101PwMenu, nullptr, nullptr, nullptr,
-          &brash101NoiseMenu},
-         // OSC2: level
+         {&brash101PulseMenu, &source0TransposeMenu, nullptr, &brash101PwMenu, &brash101PwmSrcMenu, &brash101SlopMenu,
+          nullptr, &brash101NoiseMenu},
          {&brash101SawMenu, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
-         // FM MOD 1: level, -, type
          {&brash101SubMenu, nullptr, &brash101SubModeMenu, nullptr, nullptr, nullptr, nullptr, nullptr},
-         // FM MOD 2: -, transpose
-         {nullptr, &brash101SlopMenu, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
+         {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
      }}},
 };
 
@@ -2527,10 +2655,11 @@ uint32_t drumShortcutParam(const Sound* sound, int32_t x, int32_t y) {
 
 namespace deluge::gui::menu_item::drum_synth {
 PLACE_SDRAM_BSS Editor drumSynthEditor{
-    STRING_FOR_DRUM_SYNTH,    drumEditorDrumLayout,  drumEditorSnareLayout,    drumEditorMetalLayout,
-    drumEditorTiaLayout,      drumEditorIiaLayout,   drumEditorCycLayout,      drumEditorGinLayout,
-    drumEditorUltrakikLayout, drumEditorRingsLayout, drumEditorBrophetLayout,  drumEditorBruno106Layout,
-    drumEditorTribeLayout,    drumEditorBroogLayout, drumEditorBrash101Layout, &drumSynthMenu};
+    STRING_FOR_DRUM_SYNTH,     drumEditorDrumLayout,  drumEditorSnareLayout,    drumEditorMetalLayout,
+    drumEditorTiaLayout,       drumEditorIiaLayout,   drumEditorCycLayout,      drumEditorGinLayout,
+    drumEditorUltrakikLayout,  drumEditorRingsLayout, drumEditorBrophetLayout,  drumEditorBruno106Layout,
+    drumEditorTribeLayout,     drumEditorBroogLayout, drumEditorBrash101Layout, drumEditorTb303Layout,
+    drumEditorBribersawLayout, drumEditorChipLayout,  &drumSynthMenu,           &tb303Menu};
 } // namespace deluge::gui::menu_item::drum_synth
 
 // Not FM
@@ -2586,45 +2715,23 @@ PLACE_SDRAM_BSS tb303::Menu tb303Menu{
      &tb303SlideMenu, &tb303DriveMenu, &tb303AmpDecayMenu, &tb303FilterMenu, &tb303ShikakaMenu, &tb303OversamplingMenu},
 };
 
-// In 303 mode these pads take over from the FM operators' and the LPF's. The params sit where the automation view's
-// grid already puts them, and OSC1 and the mod FX pads follow the drum synth layout: RETRIGGER accent, PULSE WIDTH
-// saw-square, FEEDBACK drive, WAVE INDEX amp decay, mod FX rate / depth the filter envelope's decay / depth. The
-// Deluge's own filter drive (LPF MORPH) and envelope decay pads, which do nothing else on a 303, reach its drive and
-// decays too: ENV1 DECAY the amp decay, ENV2 DECAY the filter envelope's. The first pad for an item is the one that
-// blinks.
+// In 303 mode its knobs sit on the oscillator columns as every Bribesynth's do (row 2 stays the tuning): OSC1 accent,
+// wave, env mod, slide; OSC2 Shikaka Piranha's knobs and the filter; FM MOD 1 its switches. Cutoff and resonance are
+// the Deluge's LPF pads, and the Deluge's own filter drive and envelope decay pads, which do nothing else on a 303,
+// reach its drive and decays: ENV1 DECAY the amp decay, ENV2 DECAY the filter envelope's. Oversampling is menu only.
+// The first pad for an item is the one that blinks.
 struct Tb303Shortcut {
 	uint8_t x;
 	uint8_t y;
 	MenuItem* item;
 };
 PLACE_SDRAM_DATA Tb303Shortcut tb303Shortcuts[] = {
-    {8, 7, &tb303CutoffMenu},
-    {8, 6, &tb303ResonanceMenu},
-    {4, 0, &tb303EnvModMenu},
-    {5, 0, &tb303DecayMenu},
-    {2, 4, &tb303AccentMenu},
-    {2, 3, &tb303WaveformMenu},
-    {2, 5, &tb303DriveMenu},
-    {2, 6, &tb303AmpDecayMenu},
-    {3, 5, &tb303WaveformMenu},
-    {4, 5, &tb303SlideMenu},
-    {5, 5, &tb303FilterMenu},
-    {12, 7, &tb303DecayMenu},
-    {12, 6, &tb303EnvModMenu},
-    {8, 4, &tb303DriveMenu},
-    {8, 2, &tb303AmpDecayMenu},
-    {9, 2, &tb303DecayMenu},
-    // Shikaka Piranha's, on the oscillator pads the 303 has no use for: each knob on the pad of the param it sits on
-    // where it can be
-    {3, 6, &tb303AccentDecayMenu},
-    {2, 7, &tb303SoftAttackMenu},
-    {3, 4, &tb303TrackingMenu},
-    {3, 3, &tb303FilterFmMenu},
-    {3, 7, &tb303ClipperMenu},
-    {3, 1, &tb303SweepMenu},
-    {3, 0, &tb303AccentSweepMenu},
-    {3, 2, &tb303HiResoMenu},
-    {2, 2, &tb303RangeMenu},
+    {2, 0, &tb303AccentMenu},   {2, 2, &tb303WaveformMenu},    {2, 3, &tb303EnvModMenu},
+    {2, 4, &tb303SlideMenu},    {3, 0, &tb303AccentDecayMenu}, {3, 2, &tb303FilterMenu},
+    {3, 3, &tb303FilterFmMenu}, {3, 4, &tb303SoftAttackMenu},  {3, 5, &tb303TrackingMenu},
+    {4, 0, &tb303ClipperMenu},  {4, 2, &tb303AccentSweepMenu}, {4, 3, &tb303HiResoMenu},
+    {4, 4, &tb303RangeMenu},    {4, 5, &tb303SweepMenu},       {8, 2, &tb303AmpDecayMenu},
+    {9, 2, &tb303DecayMenu},    {8, 4, &tb303DriveMenu},
 };
 
 MenuItem* tb303ShortcutAt(int32_t x, int32_t y) {
@@ -2713,7 +2820,8 @@ MenuItem* bribersawShortcutAt(const Sound* sound, int32_t x, int32_t y) {
 		return nullptr;
 	}
 	const bool chip = sound->sources[x - 4].oscType == OscType::CHIP;
-	for (BribersawShortcut& shortcut : chip ? std::span{chipShortcuts} : std::span{bribersawShortcuts}) {
+	for (BribersawShortcut& shortcut :
+	     chip ? std::span<BribersawShortcut>{chipShortcuts} : std::span<BribersawShortcut>{bribersawShortcuts}) {
 		if (shortcut.x == x && shortcut.y == y) {
 			return shortcut.item;
 		}
@@ -2756,6 +2864,7 @@ bool bribersawGuidePad(const Sound* sound, int32_t x, int32_t y, bool* own) {
 bool bribersawGuideColumn(const Sound* sound, int32_t x) {
 	return (x >= 2 && x <= 5 && bribersawSource(sound, x & 1)) || (x == kPadLpf && isChipSound(sound));
 }
+
 PLACE_SDRAM_BSS bend_range::PerFinger drumBendRangeMenu{STRING_FOR_BEND_RANGE}; // The single option available for Drums
 PLACE_SDRAM_BSS patched_param::Integer volumeMenu{STRING_FOR_VOLUME_LEVEL, STRING_FOR_MASTER_LEVEL,
                                                   params::GLOBAL_VOLUME_POST_FX, BAR};
@@ -2797,7 +2906,7 @@ PLACE_SDRAM_BSS Submenu soundEditorRootDrumActionsMenu{
 PLACE_SDRAM_BSS Submenu soundEditorRootMenu{
     STRING_FOR_SOUND,
     {
-        &drum_synth::drumSynthEditor, // Only shown on drum synth sounds
+        &drum_synth::drumSynthEditor, // Only shown on Bribesynths, drum engines and the 303
         &drumSnappyDecayMenu,         // Only shown on drum synth sounds
         &soundEditorRootActionsMenu,
         &soundMasterMenu,
@@ -2839,7 +2948,7 @@ PLACE_SDRAM_BSS Submenu soundEditorRootMenuDrum{
     {
         &kitRowGateMenu,
         &outputMidiSubmenu,
-        &drum_synth::drumSynthEditor, // Only shown on drum synth sounds
+        &drum_synth::drumSynthEditor, // Only shown on Bribesynths, drum engines and the 303
         &drumSnappyDecayMenu,         // Only shown on drum synth sounds
         &soundEditorRootDrumActionsMenu,
         &soundMasterMenu,
