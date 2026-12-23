@@ -108,6 +108,12 @@
 #define CMD42			42u				/* LOCK_UNLOCK */
 #define CMD55			55u				/* APP_CMD */
 
+/* ==== SD shared memory access iSDIO (FlashAir3+4) ==== */
+#define CMD48           48u
+#define CMD49           49u
+#define SD_CARD_ERROR_CMD48 128u
+#define SD_CARD_ERROR_CMD49 129u
+
 /* ---- IO commnds ---- */	/* add for IO */
 #define CMD5			0x4705u			/* IO_SEND_OP_COND */
 #define CMD52_W			0x4434u			/* IO_WRITE_DIRECT */
